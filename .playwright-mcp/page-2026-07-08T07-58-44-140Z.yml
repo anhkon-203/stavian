@@ -1,0 +1,108 @@
+- generic [ref=f3e3]:
+  - generic [ref=f3e4]:
+    - banner [ref=f3e5]:
+      - generic [ref=f3e6]:
+        - img [ref=f3e8]
+        - generic [ref=f3e12]:
+          - generic [ref=f3e13]:
+            - text: Stavian
+            - generic [ref=f3e14]: Predictor
+          - generic [ref=f3e15]: Tình Báo Thị Trường AI
+      - generic [ref=f3e16]:
+        - navigation [ref=f3e17]:
+          - button "Dự báo giá" [ref=f3e18]:
+            - img [ref=f3e19]
+            - text: Dự báo giá
+          - button "Tình báo thị trường" [ref=f3e21]:
+            - img [ref=f3e22]
+            - text: Tình báo thị trường
+        - button "Toggle Language" [ref=f3e25]:
+          - generic [ref=f3e26]: 🇻🇳 VI
+    - main [ref=f3e27]:
+      - generic [ref=f3e28]:
+        - generic [ref=f3e29]:
+          - generic [ref=f3e30]:
+            - heading "Bảng Theo Dõi Dự Báo Thị Trường" [level=1] [ref=f3e31]:
+              - text: Bảng Theo Dõi Dự Báo Thị Trường
+              - img [ref=f3e32]
+            - paragraph [ref=f3e34]: Dự báo giá thời gian thực kết hợp xu hướng lịch sử và các biến vĩ mô.
+          - generic [ref=f3e35]:
+            - button "Nhựa PP" [ref=f3e36]
+            - button "Nhựa PE" [ref=f3e37]
+        - generic [ref=f3e38]:
+          - generic [ref=f3e39]:
+            - generic [ref=f3e40]:
+              - generic [ref=f3e41]: Giá Giao Ngay
+              - img [ref=f3e43]
+            - generic [ref=f3e46]:
+              - generic [ref=f3e47]: $969.81/ tấn
+              - generic [ref=f3e138]:
+                - generic [ref=f3e139]:
+                  - img [ref=f3e140]
+                  - text: +$1.30 (+0.13%)
+                - generic [ref=f3e143]: so với 7 ngày trước
+          - generic [ref=f3e48]:
+            - generic [ref=f3e50]: Tín Hiệu AI
+            - generic [ref=f3e54]:
+              - generic [ref=f3e55]: Trung Lập
+              - paragraph [ref=f3e144]:
+                - img [ref=f3e145]
+                - text: Tính từ động lượng chuỗi thời gian.
+          - generic [ref=f3e56]:
+            - generic [ref=f3e57]:
+              - generic [ref=f3e58]: Chỉ Số Vĩ Mô
+              - img [ref=f3e60]
+            - generic [ref=f3e62]:
+              - generic [ref=f3e63]:
+                - generic [ref=f3e147]: Dầu thô Brent
+                - generic [ref=f3e148]: $74.16/bbl
+              - generic [ref=f3e64]:
+                - generic [ref=f3e149]: Cước vận tải
+                - generic [ref=f3e150]: $2165.47/FEU
+              - generic [ref=f3e152]: Dữ liệu thực tế mới nhất
+        - generic [ref=f3e65]:
+          - heading "Dự Báo Giá (30 Ngày)" [level=3] [ref=f3e67]
+          - generic [ref=f3e156]:
+            - generic [ref=f3e157]:
+              - img [ref=f3e159]
+              - heading "AI Market Reasoning" [level=4] [ref=f3e162]
+            - generic [ref=f3e163]:
+              - generic [ref=f3e164]: "📊 DỮ LIỆU THỰC TẾ: Giá PP (Polypropylene) hiện tại: $969.81/tấn (cập nhật 08/07/2026) Xu hướng: tăng 0.1% trong 7 ngày qua, giảm 3.9% trong 30 ngày qua Biến động giá: thấp (0.60% độ lệch chuẩn hàng ngày) Dầu thô Brent: $74.16/bbl (+3.6% so với 7 ngày trước) Cước vận tải biển: $2,165/FEU (-1.3% so với 7 ngày trước)"
+              - generic [ref=f3e165]: "🔮 DỰ BÁO 30 NGÀY: Mô hình AI dự báo PP (Polypropylene) sẽ có xu hướng ổn định đi ngang (tác động tổng hợp gần trung tính)."
+        - generic [ref=f3e81]:
+          - heading "Hỏi Nhanh về Dữ Liệu" [level=3] [ref=f3e82]:
+            - img [ref=f3e83]
+            - text: Hỏi Nhanh về Dữ Liệu
+          - generic [ref=f3e85]:
+            - textbox "Hỏi về giá PP, PE, xu hướng thị trường..." [ref=f3e86]
+            - button [disabled] [ref=f3e87]:
+              - img [ref=f3e88]
+  - button "Open AI Assistant" [ref=f3e91]:
+    - img [ref=f3e92]
+  - generic [ref=f3e98]:
+    - generic [ref=f3e99]:
+      - generic [ref=f3e100]:
+        - img [ref=f3e102]
+        - generic [ref=f3e105]:
+          - heading "Trợ Lý Stavian AI RAG" [level=3] [ref=f3e106]:
+            - text: Trợ Lý Stavian AI
+            - generic [ref=f3e107]:
+              - img [ref=f3e108]
+              - text: RAG
+          - paragraph [ref=f3e111]: Trực tuyến & sẵn sàng hỗ trợ
+      - generic [ref=f3e112]:
+        - button "Xóa Lịch Sử Trò Chuyện" [ref=f3e113]:
+          - img [ref=f3e114]
+        - button [ref=f3e117]:
+          - img [ref=f3e118]
+    - generic [ref=f3e123]:
+      - paragraph [ref=f3e125]: Xin chào! Tôi là Trợ lý Tình báo Thị trường Stavian AI. Tôi có thể trả lời các câu hỏi về xu hướng giá hàng hóa, dự báo kịch bản và các báo cáo thị trường vừa được tải lên. Tôi có thể giúp gì cho bạn hôm nay?
+      - generic [ref=f3e126]:
+        - generic [ref=f3e127]:
+          - img [ref=f3e128]
+          - text: 02:58 PM
+        - generic [ref=f3e131]: "Nguồn: System"
+    - generic [ref=f3e132]:
+      - textbox "Hỏi về xu hướng giá, thông tin báo cáo..." [ref=f3e133]
+      - button [disabled] [ref=f3e134]:
+        - img [ref=f3e135]

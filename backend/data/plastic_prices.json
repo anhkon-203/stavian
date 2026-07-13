@@ -1,0 +1,141 @@
+[
+  {
+    "date": "2026-05-01",
+    "commodity": "NAPHTHA",
+    "price": 310.353,
+    "unit": "index",
+    "source": "fred_WPU0551"
+  },
+  {
+    "date": "2026-05-01",
+    "commodity": "ETHYLENE",
+    "price": 222.694,
+    "unit": "index",
+    "source": "fred_WPU0553"
+  },
+  {
+    "date": "2026-05-01",
+    "commodity": "RESIN_IDX",
+    "price": 319.371,
+    "unit": "index",
+    "source": "fred_WPU066"
+  },
+  {
+    "date": "2026-06-29",
+    "commodity": "BRENT",
+    "price": 71.59,
+    "unit": "USD/barrel",
+    "source": "fred_DCOILBRENTEU"
+  },
+  {
+    "date": "2026-05-01",
+    "commodity": "NAPHTHA",
+    "price": 310.353,
+    "unit": "index",
+    "source": "fred_WPU0551"
+  },
+  {
+    "date": "2026-05-01",
+    "commodity": "ETHYLENE",
+    "price": 222.694,
+    "unit": "index",
+    "source": "fred_WPU0553"
+  },
+  {
+    "date": "2026-05-01",
+    "commodity": "RESIN_IDX",
+    "price": 319.371,
+    "unit": "index",
+    "source": "fred_WPU066"
+  },
+  {
+    "date": "2026-06-29",
+    "commodity": "BRENT",
+    "price": 71.59,
+    "unit": "USD/barrel",
+    "source": "fred_DCOILBRENTEU"
+  },
+  {
+    "date": "2026-06-15",
+    "commodity": "HDPE",
+    "price": 1600.0,
+    "unit": "EUR/t",
+    "source": "plasticportal.eu",
+    "grade": "HDPE BM"
+  },
+  {
+    "date": "2026-06-15",
+    "commodity": "LDPE",
+    "price": 1618.0,
+    "unit": "EUR/t",
+    "source": "plasticportal.eu",
+    "grade": "LDPE film"
+  },
+  {
+    "date": "2026-06-15",
+    "commodity": "LLDPE",
+    "price": 1428.0,
+    "unit": "EUR/t",
+    "source": "plasticportal.eu",
+    "grade": "LLDPE c4"
+  },
+  {
+    "date": "2026-06-15",
+    "commodity": "PP",
+    "price": 1700.0,
+    "unit": "EUR/t",
+    "source": "plasticportal.eu",
+    "grade": "PPC"
+  },
+  {
+    "date": "2026-06-15",
+    "commodity": "PS",
+    "price": 1966.0,
+    "unit": "EUR/t",
+    "source": "plasticportal.eu",
+    "grade": "HIPS"
+  },
+  {
+    "date": "2026-06-15",
+    "commodity": "PVC",
+    "price": 1250.0,
+    "unit": "EUR/t",
+    "source": "plasticportal.eu",
+    "grade": "S PVC"
+  },
+  {
+    "date": "2026-05-01",
+    "commodity": "NAPHTHA",
+    "price": 310.353,
+    "unit": "index",
+    "source": "fred_WPU0551"
+  },
+  {
+    "date": "2026-05-01",
+    "commodity": "ETHYLENE",
+    "price": 222.694,
+    "unit": "index",
+    "source": "fred_WPU0553"
+  },
+  {
+    "date": "2026-05-01",
+    "commodity": "RESIN_IDX",
+    "price": 319.371,
+    "unit": "index",
+    "source": "fred_WPU066"
+  },
+  {
+    "date": "2026-07-06",
+    "commodity": "BRENT",
+    "price": 69.56,
+    "unit": "USD/barrel",
+    "source": "fred_DCOILBRENTEU"
+  },
+  {
+    "date": "2026-03-30",
+    "commodity": "PROPANE",
+    "price": 2.674,
+    "unit": "USD/gal",
+    "source": "eia_v2"
+  }
+]

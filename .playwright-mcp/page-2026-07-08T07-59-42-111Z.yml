@@ -1,0 +1,83 @@
+- generic [ref=f4e3]:
+  - generic [ref=f4e4]:
+    - banner [ref=f4e5]:
+      - generic [ref=f4e6]:
+        - img [ref=f4e8]
+        - generic [ref=f4e12]:
+          - generic [ref=f4e13]:
+            - text: Stavian
+            - generic [ref=f4e14]: Predictor
+          - generic [ref=f4e15]: Tình Báo Thị Trường AI
+      - generic [ref=f4e16]:
+        - navigation [ref=f4e17]:
+          - button "Dự báo giá" [ref=f4e18]:
+            - img [ref=f4e19]
+            - text: Dự báo giá
+          - button "Tình báo thị trường" [ref=f4e21]:
+            - img [ref=f4e22]
+            - text: Tình báo thị trường
+        - button "Toggle Language" [ref=f4e25]:
+          - generic [ref=f4e26]: 🇻🇳 VI
+    - main [ref=f4e27]:
+      - generic [ref=f4e28]:
+        - generic [ref=f4e29]:
+          - generic [ref=f4e30]:
+            - heading "Bảng Theo Dõi Dự Báo Thị Trường" [level=1] [ref=f4e31]:
+              - text: Bảng Theo Dõi Dự Báo Thị Trường
+              - img [ref=f4e32]
+            - paragraph [ref=f4e34]: Dự báo giá thời gian thực kết hợp xu hướng lịch sử và các biến vĩ mô.
+          - generic [ref=f4e35]:
+            - button "Nhựa PP" [ref=f4e36]
+            - button "Nhựa PE" [ref=f4e37]
+        - generic [ref=f4e38]:
+          - generic [ref=f4e40]:
+            - generic [ref=f4e41]: Giá Giao Ngay
+            - img [ref=f4e43]
+          - generic [ref=f4e50]: Tín Hiệu AI
+          - generic [ref=f4e57]:
+            - generic [ref=f4e58]: Chỉ Số Vĩ Mô
+            - img [ref=f4e60]
+        - generic [ref=f4e65]:
+          - generic [ref=f4e66]:
+            - heading "Dự Báo Giá (30 Ngày)" [level=3] [ref=f4e67]
+            - generic [ref=f4e68]:
+              - img [ref=f4e69]
+              - text: Đang tải dữ liệu...
+          - img [ref=f4e76]
+        - generic [ref=f4e81]:
+          - heading "Hỏi Nhanh về Dữ Liệu" [level=3] [ref=f4e82]:
+            - img [ref=f4e83]
+            - text: Hỏi Nhanh về Dữ Liệu
+          - generic [ref=f4e85]:
+            - textbox "Hỏi về giá PP, PE, xu hướng thị trường..." [ref=f4e86]
+            - button [disabled] [ref=f4e87]:
+              - img [ref=f4e88]
+  - button "Open AI Assistant" [ref=f4e91]:
+    - img [ref=f4e92]
+  - generic [ref=f4e98]:
+    - generic [ref=f4e99]:
+      - generic [ref=f4e100]:
+        - img [ref=f4e102]
+        - generic [ref=f4e105]:
+          - heading "Trợ Lý Stavian AI RAG" [level=3] [ref=f4e106]:
+            - text: Trợ Lý Stavian AI
+            - generic [ref=f4e107]:
+              - img [ref=f4e108]
+              - text: RAG
+          - paragraph [ref=f4e111]: Trực tuyến & sẵn sàng hỗ trợ
+      - generic [ref=f4e112]:
+        - button "Xóa Lịch Sử Trò Chuyện" [ref=f4e113]:
+          - img [ref=f4e114]
+        - button [ref=f4e117]:
+          - img [ref=f4e118]
+    - generic [ref=f4e123]:
+      - paragraph [ref=f4e125]: Xin chào! Tôi là Trợ lý Tình báo Thị trường Stavian AI. Tôi có thể trả lời các câu hỏi về xu hướng giá hàng hóa, dự báo kịch bản và các báo cáo thị trường vừa được tải lên. Tôi có thể giúp gì cho bạn hôm nay?
+      - generic [ref=f4e126]:
+        - generic [ref=f4e127]:
+          - img [ref=f4e128]
+          - text: 02:59 PM
+        - generic [ref=f4e131]: "Nguồn: System"
+    - generic [ref=f4e132]:
+      - textbox "Hỏi về xu hướng giá, thông tin báo cáo..." [ref=f4e133]
+      - button [disabled] [ref=f4e134]:
+        - img [ref=f4e135]
