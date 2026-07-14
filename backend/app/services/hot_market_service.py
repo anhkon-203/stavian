@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Dict, Any, List
 import logging
 import math
@@ -32,6 +32,129 @@ def calculate_stdev(values: List[float]) -> float:
     return float(np.std(values, ddof=1))
 
 
+def _build_evidence_hotmarket(
+    country: str,
+    breakdown: Dict[str, float],
+    evidence: Dict[str, Any],
+    weights: Dict[str, float],
+) -> Dict[str, Any]:
+    """Build EvidenceBundle cho 1 hot market ranking item."""
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    steps = []
+
+    # Step 1: Margin
+    margin_score = breakdown.get("score_margin", 0.0)
+    margin_value = evidence.get("avg_margin_usd_per_ton", 0.0)
+    steps.append({
+        "order": 1,
+        "label_vi": "Diem bien loi nhuan",
+        "label_en": "Margin score",
+        "formula": "score_margin = clip(avg_margin * 1.0, 0, 100)",
+        "inputs": [
+            {"name": "avg_margin_usd_per_ton", "value": margin_value, "unit": "USD/tan",
+             "source": "ddp.recommendation", "timestamp": now_iso},
+            {"name": "weight_margin", "value": weights.get("margin", 0.0),
+             "source": "config.hot_market_weights", "timestamp": now_iso},
+        ],
+        "result": margin_score,
+    })
+
+    # Step 2: Volatility
+    vol_score = breakdown.get("score_volatility", 0.0)
+    stdev = evidence.get("stdev_freight_usd_per_feu", 0.0)
+    rates_count = evidence.get("rates_count", 0)
+    steps.append({
+        "order": 2,
+        "label_vi": "Diem bien dong cuoc",
+        "label_en": "Volatility score",
+        "formula": "score_volatility = min(100, stdev * 2.0)",
+        "inputs": [
+            {"name": "stdev_freight_usd_per_feu", "value": stdev, "unit": "USD/FEU",
+             "source": "freight.snapshot", "timestamp": now_iso},
+            {"name": "rates_count_30d", "value": rates_count,
+             "source": "freight.snapshot", "timestamp": now_iso},
+        ],
+        "result": vol_score,
+    })
+
+    # Step 3: Demand
+    demand_score = breakdown.get("score_demand", 0.0)
+    event_count = evidence.get("demand_event_count", 0)
+    steps.append({
+        "order": 3,
+        "label_vi": "Diem cau dot bien",
+        "label_en": "Demand score",
+        "formula": "score_demand = min(100, match_count * 25)",
+        "inputs": [
+            {"name": "matched_event_count_7d", "value": event_count,
+             "source": "market_events", "timestamp": now_iso},
+        ],
+        "result": demand_score,
+    })
+
+    # Step 4: Producer cost (Brent delta)
+    prod_score = breakdown.get("score_producer_cost", 0.0)
+    brent_delta = evidence.get("brent_delta_pct", 0.0)
+    steps.append({
+        "order": 4,
+        "label_vi": "Diem chi phi san xuat (Brent delta)",
+        "label_en": "Producer cost score (Brent delta)",
+        "formula": "score_producer_cost = min(100, max(0, delta_pct * 5 * 100))",
+        "inputs": [
+            {"name": "brent_delta_pct_30d", "value": brent_delta, "unit": "%",
+             "source": "eia.brent_crude", "timestamp": now_iso},
+        ],
+        "result": prod_score,
+    })
+
+    # Step 5: Spread
+    spread_score = breakdown.get("score_spread", 0.0)
+    target_price = evidence.get("target_price_usd_per_ton", 0.0)
+    fob_avg = evidence.get("fob_avg_usd_per_ton", 0.0)
+    spread_usd = evidence.get("spread_usd", 0.0)
+    steps.append({
+        "order": 5,
+        "label_vi": "Diem spread gia",
+        "label_en": "Price spread score",
+        "formula": "spread = target - fob_avg; score = clip(spread * 0.5, 0, 100)",
+        "inputs": [
+            {"name": "target_price_usd_per_ton", "value": target_price, "unit": "USD/tan",
+             "source": evidence.get("target_price_source", "market_index"), "timestamp": now_iso},
+            {"name": "fob_avg_usd_per_ton", "value": fob_avg, "unit": "USD/tan",
+             "source": "ddp.recommendation", "timestamp": now_iso},
+            {"name": "spread_usd", "value": spread_usd, "unit": "USD/tan",
+             "source": "computed", "timestamp": now_iso},
+        ],
+        "result": spread_score,
+    })
+
+    composite = round(
+        weights.get("margin", 0) * margin_score
+        + weights.get("volatility", 0) * vol_score
+        + weights.get("demand", 0) * demand_score
+        + weights.get("producer_cost", 0) * prod_score
+        + weights.get("spread", 0) * spread_score,
+        2,
+    )
+    summary_vi = (
+        f"{country}: bien {margin_value:.0f} USD/t, vol={stdev:.1f} ({rates_count} snap), "
+        f"cau {event_count} su kien, Brent delta{brent_delta:+.1f}%, "
+        f"spread {spread_usd:+.0f} USD/t -> diem {composite:.1f}."
+    )
+    summary_en = (
+        f"{country}: margin {margin_value:.0f} USD/t, vol={stdev:.1f} ({rates_count} snap), "
+        f"demand {event_count} events, Brent delta{brent_delta:+.1f}%, "
+        f"spread {spread_usd:+.0f} USD/t -> score {composite:.1f}."
+    )
+
+    return {
+        "steps": steps,
+        "summary_vi": summary_vi,
+        "summary_en": summary_en,
+        "data_freshness": {"oldest": now_iso, "newest": now_iso, "sources_count": 5},
+    }
+
+
 def calculate_hot_market_ranking(
     db: Session,
     commodity: str,
@@ -63,6 +186,7 @@ def calculate_hot_market_ranking(
 
     # 1. Điểm Chi phí nhà sản xuất (S_producer_cost) - chung cho cả commodity
     score_producer_cost = 0.0
+    delta_pct = 0.0
     today = date.today()
     start_30d = today - timedelta(days=30)
     prices_30d = (
@@ -234,6 +358,35 @@ def calculate_hot_market_ranking(
             if prices_30d else "Chưa đủ dữ liệu giá."
         )
 
+        evidence_bundle = _build_evidence_hotmarket(
+            country=country,
+            breakdown={
+                "score_margin": round(score_margin, 2),
+                "score_volatility": round(score_volatility, 2),
+                "score_demand": round(score_demand, 2),
+                "score_producer_cost": round(score_producer_cost, 2),
+                "score_spread": round(score_spread, 2),
+            },
+            evidence={
+                "avg_margin_usd_per_ton": round(margin_avg, 2),
+                "stdev_freight_usd_per_feu": round(stdev, 2),
+                "rates_count": rates_count,
+                "demand_event_count": match_count,
+                "target_price_usd_per_ton": target_price,
+                "target_price_source": target_source,
+                "fob_avg_usd_per_ton": round(fob_avg, 2),
+                "spread_usd": spread_usd,
+                "brent_delta_pct": round(delta_pct * 100, 2),
+            },
+            weights={
+                "margin": w_margin,
+                "volatility": w_volatility,
+                "demand": w_demand,
+                "producer_cost": w_producer_cost,
+                "spread": w_spread,
+            },
+        )
+
         rankings.append({
             "destination_country": country,
             "composite_score": composite_score,
@@ -266,7 +419,7 @@ def calculate_hot_market_ranking(
                 "brent_delta_pct": round(delta_pct * 100, 2),
                 "price_30d_change_pct": delta_30d_pct,
             },
-            "evidence_bundle": None,  # Phase 2 sẽ build; None giữ backward compat
+            "evidence_bundle": evidence_bundle,
         })
 
     # 3. Chuẩn hóa thang điểm composite score về khoảng [0, 100] bằng MinMaxScaler
