@@ -162,6 +162,7 @@ def _build_timing_recommendation(
         "recommended_window_days": recommended_window_days,
         "confidence": confidence,
         "rationale": rationale,
+        "evidence": None,  # Phase 2 sẽ build; None giữ backward compat
     }
 
 

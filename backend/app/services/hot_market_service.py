@@ -118,28 +118,42 @@ def calculate_hot_market_ranking(
         .all()
     )
 
+    # Lấy dữ liệu giá gần nhất để giải thích căn cứ (legitimacy)
+    latest_price_row = db.query(PriceData).order_by(PriceData.date.desc()).first()
+    today_price = float(getattr(latest_price_row, f"price_{commodity}", 0.0)) if latest_price_row else 0.0
+    price_30d_ago = 0.0
+    if len(prices_30d) >= 30:
+        price_30d_ago = float(getattr(prices_30d[-1], f"price_{commodity}", 0.0))
+    delta_30d_pct = 0.0
+    if price_30d_ago and today_price:
+        delta_30d_pct = round((today_price - price_30d_ago) / price_30d_ago * 100.0, 2)
+
     for country in countries:
         # A. Điểm Biên lợi nhuận (S_margin)
         score_margin = 0.0
         margins = []
+        evidence_margin = []
         for lot_rec in ddp_recs:
             for rec in lot_rec["recommendations"]:
                 if rec["destination_country"] == country:
                     margins.append(rec["margin"])
-        
+                    evidence_margin.append(rec.get("ai_forecast_trend", "0%"))
+        margin_avg = sum(margins) / len(margins) if margins else 0.0
         if margins:
-            avg_margin = sum(margins) / len(margins)
+            avg_margin = margin_avg
             score_margin = max(0.0, min(100.0, avg_margin * 1.0))
 
         # B. Điểm Biến động giá (S_volatility)
         score_volatility = 50.0  # default
+        stdev = 0.0
+        rates_count = 0
         rates = []
         active_routes = route_repo.list_active(destination_country=country)
         if active_routes:
             for route in active_routes:
                 snapshots = snapshot_repo.list_by_route(route.id, start_date=start_30d)
                 rates.extend([float(s.computed_rate_usd_per_feu) for s in snapshots])
-        
+        rates_count = len(rates)
         if len(rates) >= 5:
             stdev = calculate_stdev(rates)
             score_volatility = min(100.0, stdev * 2.0)
@@ -148,23 +162,27 @@ def calculate_hot_market_ranking(
         score_demand = 0.0
         match_keywords = ["shortage", "shutdown", "surge", "increase", "demand", "force majeure", "maintenance", "strike", "tightness"]
         match_count = 0
+        matched_event_titles = []
         for event in recent_events:
             event_comms = [c.lower() for c in event.commodity] if isinstance(event.commodity, list) else []
             if not event_comms or not any(commodity in c for c in event_comms):
                 continue
-            
+
             country_lower = country.lower()
             text_to_search = (event.summary + " " + event.region).lower()
             if country_lower in text_to_search or (country_lower == "china" and "asia" in text_to_search):
                 if any(kw in text_to_search for kw in match_keywords):
                     match_count += 1
-        
+                    if len(matched_event_titles) < 3:
+                        matched_event_titles.append((event.eventType or "Sự kiện", event.summary[:120]))
+
         score_demand = min(100.0, match_count * 25.0)
 
         # D. Điểm Chênh lệch giá vùng (S_spread)
         score_spread = 0.0
         target_price_info = get_target_price_for_sku(db, representative_sku, country)
         target_price = target_price_info["price"]
+        target_source = target_price_info.get("source", "market_index")
 
         fob_prices = [float(rec["fob_cost_usd_per_ton"]) for lot_rec in ddp_recs for rec in lot_rec["recommendations"] if rec["destination_country"] == country]
         if not fob_prices:
@@ -177,8 +195,8 @@ def calculate_hot_market_ranking(
         else:
             fob_avg = sum(fob_prices) / len(fob_prices)
 
-        spread = target_price - fob_avg
-        score_spread = max(0.0, min(100.0, spread * 0.5))
+        spread_usd = round(target_price - fob_avg, 2)
+        score_spread = max(0.0, min(100.0, spread_usd * 0.5))
 
         # E. Tính Composite Score ban đầu
         composite_score = round(
@@ -195,6 +213,27 @@ def calculate_hot_market_ranking(
         p_rank = round(float(stats.norm.cdf(composite_score, loc=55.0, scale=12.0) * 100.0), 1)
         p_rank = max(1.0, min(99.0, p_rank))
 
+        # G. Sinh giải thích căn cứ định lượng (legitimacy) cho từng thị trường
+        margin_text = (
+            f"Biên kỳ vọng trung bình {margin_avg:.1f} USD/tấn dựa trên {len(margins)} khuyến nghị DDP khả thi."
+            if margins else "Chưa có khuyến nghị DDP khả thi → điểm biên = 0."
+        )
+        vol_text = (
+            f"Cước tàu 30 ngày qua dao động (σ = {stdev:.2f} USD/FEU, n={rates_count})."
+            if rates_count >= 5 else f"Chưa đủ dữ liệu cước ({rates_count} snapshot) → giữ điểm vol mặc định 50."
+        )
+        demand_text = (
+            f"{match_count} sự kiện Bullish trong 7 ngày qua khớp từ khoá cầu."
+            if match_count > 0 else "Không phát hiện tín hiệu cầu đột biến trong 7 ngày."
+        )
+        spread_text = (
+            f"Target {target_price:.0f} USD (nguồn {target_source}) − FOB nội bộ {fob_avg:.0f} USD = {spread_usd:+.0f} USD."
+        )
+        producer_text = (
+            f"Brent hiện tại {brent_today:.1f} so với trung bình 30 ngày {brent_avg:.1f} → ΔPp = {(delta_pct * 100):+.2f}%; giá PP spot 30 ngày Δ {delta_30d_pct:+.2f}%."
+            if prices_30d else "Chưa đủ dữ liệu giá."
+        )
+
         rankings.append({
             "destination_country": country,
             "composite_score": composite_score,
@@ -206,6 +245,28 @@ def calculate_hot_market_ranking(
                 "score_producer_cost": round(score_producer_cost, 2),
                 "score_spread": round(score_spread, 2),
             },
+            "rationale": {
+                "margin": margin_text,
+                "volatility": vol_text,
+                "demand": demand_text,
+                "spread": spread_text,
+                "producer_cost": producer_text,
+            },
+            "evidence": {
+                "avg_margin_usd_per_ton": round(margin_avg, 2),
+                "evidence_margin": evidence_margin,
+                "stdev_freight_usd_per_feu": round(stdev, 2),
+                "rates_count": rates_count,
+                "demand_event_count": match_count,
+                "demand_event_samples": matched_event_titles,
+                "target_price_usd_per_ton": target_price,
+                "target_price_source": target_source,
+                "fob_avg_usd_per_ton": round(fob_avg, 2),
+                "spread_usd": spread_usd,
+                "brent_delta_pct": round(delta_pct * 100, 2),
+                "price_30d_change_pct": delta_30d_pct,
+            },
+            "evidence_bundle": None,  # Phase 2 sẽ build; None giữ backward compat
         })
 
     # 3. Chuẩn hóa thang điểm composite score về khoảng [0, 100] bằng MinMaxScaler
