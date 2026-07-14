@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Dict, Any, List, Optional
 import logging
 import math
@@ -157,12 +157,140 @@ def _build_timing_recommendation(
             timing_action = "HOLD_NOW"
             rationale = "Tín hiệu cầu tăng, khuyến nghị giữ hàng ngắn hạn."
 
+    # Pass context for evidence bundle
+    evidence_context = {
+        "target_price_d30": None,
+        "forecast_direction": "stable",
+        "forecast_trend": "0%",
+        "expected_margin": 0.0,
+    }
+    try:
+        if "market_context" in dir() and market_context:
+            evidence_context["forecast_direction"] = market_context.get("forecast_direction") or "stable"
+            evidence_context["forecast_trend"] = market_context.get("forecast_trend") or "0%"
+            evidence_context["expected_margin"] = float(market_context.get("margin") or 0.0)
+            if 'forecast_prices' in dir() and forecast_prices:
+                evidence_context["target_price_d30"] = forecast_prices[-1]
+    except Exception:
+        pass
+
     return {
         "timing_action": timing_action,
         "recommended_window_days": recommended_window_days,
         "confidence": confidence,
         "rationale": rationale,
-        "evidence": None,  # Phase 2 sẽ build; None giữ backward compat
+        "evidence": None,  # Filled in by get_inventory_recommendations via evidence_context
+        "evidence_context": evidence_context,
+    }
+
+
+def _build_evidence_inventory(
+    db: Session,
+    sku: Sku,
+    warehouse: Warehouse,
+    current_stock: float,
+    effective_safety_stock: float,
+    statistical_safety_stock: float,
+    short_term_demand: float,
+    target_price_d30: Optional[float],
+    forecast_direction: str,
+    forecast_trend: str,
+    expected_margin: float,
+    timing_action: str,
+    has_demand_surge: bool,
+    confidence: float,
+) -> Dict[str, Any]:
+    """Build EvidenceBundle cho 1 inventory recommendation."""
+    now_iso = datetime.utcnow().isoformat() + "Z"
+
+    stock_inputs = [
+        {"name": "current_stock", "value": current_stock, "unit": "T",
+         "source": "sap.inventory_lot", "timestamp": now_iso},
+        {"name": "effective_safety_stock", "value": effective_safety_stock, "unit": "T",
+         "source": "config.safety_stock_threshold", "timestamp": now_iso},
+    ]
+    stock_met = current_stock >= effective_safety_stock
+    stock_step = {
+        "order": 1,
+        "label_vi": "So sanh ton kho thuc voi nguong an toan",
+        "label_en": "Compare actual stock vs safety threshold",
+        "formula": "current_stock >= effective_safety_stock",
+        "inputs": stock_inputs,
+        "result": stock_met,
+        "threshold": {"op": ">=", "value": effective_safety_stock, "met": stock_met},
+    }
+
+    margin_inputs = [
+        {"name": "expected_margin", "value": expected_margin, "unit": "USD/tan",
+         "source": "ddp.recommendation", "timestamp": now_iso},
+    ]
+    margin_threshold_value = 50.0
+    margin_met = expected_margin >= margin_threshold_value
+    margin_step = {
+        "order": 2,
+        "label_vi": "Bien ky vong so voi nguong toi thieu",
+        "label_en": "Expected margin vs minimum threshold",
+        "formula": "expected_margin >= margin_threshold",
+        "inputs": margin_inputs,
+        "result": expected_margin,
+        "threshold": {"op": ">=", "value": margin_threshold_value, "met": margin_met},
+    }
+
+    ai_inputs = [
+        {"name": "target_price_d30", "value": target_price_d30, "unit": "USD/tan",
+         "source": "forecast.ensemble", "timestamp": now_iso},
+        {"name": "forecast_direction", "value": forecast_direction,
+         "source": "forecast.ensemble", "timestamp": now_iso},
+        {"name": "forecast_trend", "value": forecast_trend,
+         "source": "forecast.ensemble", "timestamp": now_iso},
+    ]
+    ai_step = {
+        "order": 3,
+        "label_vi": "Tin hieu AI du bao 30 ngay",
+        "label_en": "AI 30-day forecast signal",
+        "formula": "direction in {up, down, flat}",
+        "inputs": ai_inputs,
+        "result": forecast_direction or None,
+        "note": None if target_price_d30 else "forecast_unavailable",
+    }
+
+    decision_inputs = [
+        {"name": "timing_action", "value": timing_action,
+         "source": "inventory", "timestamp": now_iso},
+        {"name": "confidence", "value": confidence, "unit": "%",
+         "source": "inventory", "timestamp": now_iso},
+    ]
+    decision_step = {
+        "order": 4,
+        "label_vi": "Quyet dinh cuoi + do tin cay",
+        "label_en": "Final decision + confidence",
+        "formula": "argmax(action_value)",
+        "inputs": decision_inputs,
+        "result": timing_action,
+    }
+
+    steps = [stock_step, margin_step, ai_step, decision_step]
+    data_gaps = ["forecast_unavailable"] if target_price_d30 is None else []
+
+    summary_vi = (
+        f"Ton kho {current_stock:.0f}T {'>=' if stock_met else '<'} nguong "
+        f"{effective_safety_stock:.0f}T; bien ky vong {expected_margin:.1f} USD/tan; "
+        f"xu huong 30d: {forecast_direction}; -> {timing_action} "
+        f"(do tin cay {int(confidence * 100)}%)."
+    )
+    summary_en = (
+        f"Stock {current_stock:.0f}T {'>=' if stock_met else '<'} threshold "
+        f"{effective_safety_stock:.0f}T; margin {expected_margin:.1f} USD/t; "
+        f"30d trend: {forecast_direction}; -> {timing_action} "
+        f"(confidence {int(confidence * 100)}%)."
+    )
+
+    return {
+        "steps": steps,
+        "summary_vi": summary_vi,
+        "summary_en": summary_en,
+        "data_freshness": {"oldest": now_iso, "newest": now_iso, "sources_count": 4},
+        "data_gaps": data_gaps or None,
     }
 
 
@@ -277,6 +405,24 @@ def get_inventory_recommendations(
                 has_demand_surge=has_demand_surge,
                 status=status,
             )
+
+            # Build evidence bundle
+            evidence_ctx = timing.pop("evidence_context", {})
+            evidence = _build_evidence_inventory(
+                db=db, sku=sku, warehouse=wh,
+                current_stock=current_stock,
+                effective_safety_stock=effective_safety_stock,
+                statistical_safety_stock=statistical_safety_stock,
+                short_term_demand=short_term_demand,
+                target_price_d30=evidence_ctx.get("target_price_d30"),
+                forecast_direction=evidence_ctx.get("forecast_direction", "stable"),
+                forecast_trend=evidence_ctx.get("forecast_trend", "0%"),
+                expected_margin=evidence_ctx.get("expected_margin", 0.0),
+                timing_action=timing["timing_action"],
+                has_demand_surge=has_demand_surge,
+                confidence=timing["confidence"],
+            )
+            timing["evidence"] = evidence
 
             results.append({
                 "warehouse_code": wh.code,

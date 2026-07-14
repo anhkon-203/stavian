@@ -1,6 +1,166 @@
 from sqlalchemy import Column, Integer, String, Float, Date, DateTime, JSON, Boolean
-from datetime import datetime
+from datetime import datetime, date, timedelta
+import random
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy import create_engine
 from app.core.database import Base
+
+
+def init_db(url: str = ":memory:") -> Session:
+    """
+    Khởi tạo SQLite DB (mặc định :memory:) với schema tối thiểu + seed data
+    để các test/integration script có thể chạy độc lập không cần seed trước.
+
+    Returns:
+        Session: SQLAlchemy Session bound to engine mới.
+
+    Note:
+        - Chỉ import lazily các model ngoài để tránh circular import khi app start.
+        - Đảm bảo tất cả schema (schema, sap_schema, freight_schema, tariff_schema)
+          đã được import vào Base.metadata trước khi create_all.
+    """
+    from app.models import sap_schema  # noqa: F401 — đăng ký tables
+    from app.models import freight_schema  # noqa: F401
+    from app.models import tariff_schema  # noqa: F401
+
+    engine = create_engine(
+        url,
+        connect_args={"check_same_thread": False},
+    )
+    Base.metadata.create_all(bind=engine)
+
+    Session_ = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    db = Session_()
+
+    _seed_minimal_data(db)
+
+    return db
+
+
+def _seed_minimal_data(db: Session) -> None:
+    """
+    Seed data tối thiểu để get_inventory_recommendations, calculate_hot_market_ranking
+    trả về > 0 recs. Số lượng nhỏ để test chạy nhanh.
+    """
+    from app.models.sap_schema import (
+        Warehouse,
+        Sku,
+        InventoryLot,
+        CustomerBid,
+        SalesOrder,
+        FinancingCost,
+    )
+    from app.models.freight_schema import FreightRoute, FreightRateSnapshot
+    from app.models.tariff_schema import Tariff
+
+    # Nếu DB đã có warehouse rồi thì thôi (idempotent)
+    if db.query(Warehouse).count() > 0:
+        return
+
+    today = date.today()
+
+    warehouses = [
+        Warehouse(code="HCM01", name="Kho Ho Chi Minh 01", country="Vietnam", region="Southeast Asia"),
+        Warehouse(code="HPH01", name="Kho Hai Phong 01", country="Vietnam", region="Southeast Asia"),
+    ]
+    db.add_all(warehouses)
+    db.flush()
+
+    skus = [
+        Sku(sku_code="PP-J340-HOMO", commodity="pp", grade_name="PP Homopolymer Injection J340", description="Test SKU"),
+        Sku(sku_code="PE-2426H-LD", commodity="pe", grade_name="LDPE Film 2426H", description="Test SKU"),
+    ]
+    db.add_all(skus)
+    db.flush()
+
+    lots = []
+    for wh in warehouses:
+        for sku in skus:
+            lots.append(
+                InventoryLot(
+                    lot_number=f"LOT-{wh.code}-{sku.sku_code}",
+                    sku_id=sku.id,
+                    warehouse_id=wh.id,
+                    quantity_tons=500.0,
+                    quantity_remaining_tons=350.0,
+                    fob_cost_usd_per_ton=900.0,
+                    import_date=today - timedelta(days=30),
+                    status="active",
+                )
+            )
+    db.add_all(lots)
+    db.flush()
+
+    bids = []
+    for sku in skus:
+        bids.append(
+            CustomerBid(
+                sku_id=sku.id,
+                customer_name=f"Customer-{sku.sku_code}",
+                market_country="Philippines",
+                bid_price_usd_per_ton=1050.0,
+                bid_date=today,
+                valid_until=today + timedelta(days=30),
+                status="open",
+            )
+        )
+    db.add_all(bids)
+
+    # Sales orders + tariff + freight route cho DDP service
+    for sku in skus:
+        db.add(
+            SalesOrder(
+                order_number=f"SO-{sku.sku_code}-01",
+                sku_id=sku.id,
+                customer_name=f"Customer-{sku.sku_code}",
+                market_country="Philippines",
+                sale_price_usd_per_ton=1010.0,
+                quantity_tons=100.0,
+                order_date=today - timedelta(days=10),
+                status="confirmed",
+            )
+        )
+
+    countries = ["Philippines", "Indonesia", "Thailand", "Bangladesh", "China"]
+    for wh in warehouses:
+        for country in countries:
+            db.add(
+                FreightRoute(
+                    origin_warehouse_code=wh.code,
+                    origin_country=wh.country,
+                    destination_country=country,
+                    is_active=True,
+                    multiplier=1.0,
+                )
+            )
+
+    db.flush()
+    # Snapshot cước
+    route_id_to_snapshots: dict = {}
+    for route in db.query(FreightRoute).all():
+        for d in range(5):
+            db.add(
+                FreightRateSnapshot(
+                    route_id=route.id,
+                    snapshot_date=today - timedelta(days=d),
+                    computed_rate_usd_per_feu=1500.0 + d * 10.0,
+                )
+            )
+
+    # Tariff cho mỗi commodity + country
+    for sku in skus:
+        for country in countries:
+            db.add(
+                Tariff(
+                    commodity=sku.commodity,
+                    destination_country=country,
+                    tariff_pct=0.05,
+                )
+            )
+
+    db.commit()
+
 
 class PriceData(Base):
     __tablename__ = "price_data"
