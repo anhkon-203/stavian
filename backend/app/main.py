@@ -26,7 +26,7 @@ from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
 from app.core.config import settings
-from app.api import data, document, forecast, chat, alerts, sap, freight, ddp, hot_market, inventory
+from app.api import data, document, forecast, chat, alerts, sap, freight, ddp, hot_market, inventory, arbitrage, financing_cost
 from app.core.database import engine, Base, SessionLocal
 from app.models.schema import PriceData, MarketEvent, Document, PriceAlert, AlertEvent
 from app.models import sap_schema, freight_schema, tariff_schema  # noqa: F401 - register SAP, Freight, and Tariff mock tables with Base.metadata
@@ -76,6 +76,21 @@ async def job_crawl_rss_market_events():
             await job_warm_forecast_cache()
     except Exception as e:
         logger.error(f"[Scheduler] RSS market events sync failed: {e}")
+
+
+async def job_check_price_alerts():
+    """Background job: automatically check price alerts based on latest market data."""
+    import asyncio
+    try:
+        from app.api.alerts import check_alerts
+        # Run sync alert check in a thread pool to avoid blocking the event loop
+        result = await asyncio.to_thread(check_alerts)
+        if result.get("triggered", 0) > 0:
+            logger.info(f"[Scheduler] Price alerts auto-check completed: {result['triggered']} alerts triggered")
+        else:
+            logger.info("[Scheduler] Price alerts auto-check completed: no new alerts triggered")
+    except Exception as e:
+        logger.error(f"[Scheduler] Price alerts auto-check failed: {e}")
 
 
 async def job_warm_forecast_cache():
@@ -152,6 +167,13 @@ async def lifespan(app: FastAPI):
         name="Real-time Market Data Sync (Every 5 min)",
     )
     scheduler.add_job(
+        job_check_price_alerts,
+        IntervalTrigger(minutes=5),
+        id="auto_price_alert_check_interval",
+        replace_existing=True,
+        name="Auto Price Alert Check (Every 5 min)",
+    )
+    scheduler.add_job(
         job_crawl_rss_market_events,
         CronTrigger(hour=7, minute=15, timezone="Asia/Ho_Chi_Minh"),
         id="daily_rss_crawl",
@@ -166,7 +188,7 @@ async def lifespan(app: FastAPI):
         name="Daily Accuracy Self-Improvement (8:00 VNT)",
     )
     scheduler.start()
-    logger.info("[Scheduler] APScheduler started. Daily sync, RSS crawl, and 15-min real-time market sync registered.")
+    logger.info("[Scheduler] APScheduler started. Daily sync, RSS crawl, real-time market sync, and auto alert check registered.")
 
     # 2. Startup qualitative and quantitative orchestration in background
     async def run_startup_jobs():
@@ -224,7 +246,8 @@ app = FastAPI(title=settings.PROJECT_NAME, lifespan=lifespan)
 # Setup CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=["*"],
+    allow_origin_regex=r"https://.*\.trycloudflare\.com",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -241,6 +264,8 @@ app.include_router(freight.router, prefix="/api/freight", tags=["Freight Routes 
 app.include_router(ddp.router, prefix="/api/ddp", tags=["DDP Engine"])
 app.include_router(hot_market.router, prefix="/api/hot-market", tags=["Hot Market"])
 app.include_router(inventory.router, prefix="/api/inventory", tags=["Inventory Recommendation"])
+app.include_router(arbitrage.router, prefix="/api/arbitrage", tags=["Arbitrage Engine"])
+app.include_router(financing_cost.router, prefix="/api/financing-cost", tags=["Financing Cost"])
 
 
 @app.get("/")

@@ -51,7 +51,6 @@ class FreightRateSnapshotRepository(BaseRepository[FreightRateSnapshot]):
         )
 
     def list_latest_per_route(self) -> List[FreightRateSnapshot]:
-        """Lấy snapshot mới nhất cho từng route."""
         from sqlalchemy import func
         subquery = (
             self.db.query(

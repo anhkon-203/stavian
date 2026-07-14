@@ -65,6 +65,12 @@ def clear_predict_cache():
         except Exception as e:
             logger.warning(f"Failed to delete persistent forecast cache: {e}")
     try:
+        from app.services.forecasting.ensemble import clear_ensemble_persistent_cache
+        clear_ensemble_persistent_cache()
+        logger.info("Persistent ensemble forecast cache file deleted.")
+    except Exception as e:
+        logger.warning(f"Failed to delete persistent ensemble forecast cache: {e}")
+    try:
         from app.services.forecasting.timesfm_model import TimesFMModelWrapper
         TimesFMModelWrapper().clear_cache()
     except Exception as e:

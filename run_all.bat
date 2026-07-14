@@ -14,10 +14,10 @@ timeout /t 2 /nobreak >nul
 
 echo ==========================================================
 echo Starting Backend API Server (FastAPI on Port 8000)...
-start "Stavian Backend (FastAPI)" cmd /k "cd backend && .venv311\Scripts\python.exe run.py"
+start "Stavian Backend (FastAPI)" cmd /k "cd /d "%~dp0backend" && .venv\Scripts\python.exe run.py"
 
 echo Starting Frontend Dev Server (Vite on Port 5173)...
-start "Stavian Frontend (Vite)" cmd /k "cd frontend && npm run dev"
+start "Stavian Frontend (Vite)" cmd /k "cd /d "%~dp0frontend" && npm run dev"
 
 echo ==========================================================
 echo [SUCCESS] Both servers are launching!

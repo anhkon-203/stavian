@@ -14,16 +14,16 @@ from app.models import freight_schema  # noqa: F401 - registers tables with Base
 from app.models.freight_schema import FreightRoute
 
 FREIGHT_ROUTES = [
-    {"origin_warehouse_code": "HCM01", "destination_country": "Philippines", "multiplier": 0.35},
-    {"origin_warehouse_code": "HCM01", "destination_country": "Indonesia", "multiplier": 0.30},
-    {"origin_warehouse_code": "HCM01", "destination_country": "Thailand", "multiplier": 0.25},
-    {"origin_warehouse_code": "HCM01", "destination_country": "Bangladesh", "multiplier": 0.55},
-    {"origin_warehouse_code": "HCM01", "destination_country": "China", "multiplier": 0.20},
-    {"origin_warehouse_code": "HPH01", "destination_country": "Philippines", "multiplier": 0.38},
-    {"origin_warehouse_code": "HPH01", "destination_country": "Indonesia", "multiplier": 0.33},
-    {"origin_warehouse_code": "HPH01", "destination_country": "Thailand", "multiplier": 0.28},
-    {"origin_warehouse_code": "HPH01", "destination_country": "Bangladesh", "multiplier": 0.50},
-    {"origin_warehouse_code": "HPH01", "destination_country": "China", "multiplier": 0.18},
+    {"origin_warehouse_code": "HCM01", "origin_country": "Vietnam", "destination_country": "Philippines", "multiplier": 0.35},
+    {"origin_warehouse_code": "HCM01", "origin_country": "Vietnam", "destination_country": "Indonesia", "multiplier": 0.30},
+    {"origin_warehouse_code": "HCM01", "origin_country": "Vietnam", "destination_country": "Thailand", "multiplier": 0.25},
+    {"origin_warehouse_code": "HCM01", "origin_country": "Vietnam", "destination_country": "Bangladesh", "multiplier": 0.55},
+    {"origin_warehouse_code": "HCM01", "origin_country": "Vietnam", "destination_country": "China", "multiplier": 0.20},
+    {"origin_warehouse_code": "HPH01", "origin_country": "Vietnam", "destination_country": "Philippines", "multiplier": 0.38},
+    {"origin_warehouse_code": "HPH01", "origin_country": "Vietnam", "destination_country": "Indonesia", "multiplier": 0.33},
+    {"origin_warehouse_code": "HPH01", "origin_country": "Vietnam", "destination_country": "Thailand", "multiplier": 0.28},
+    {"origin_warehouse_code": "HPH01", "origin_country": "Vietnam", "destination_country": "Bangladesh", "multiplier": 0.50},
+    {"origin_warehouse_code": "HPH01", "origin_country": "Vietnam", "destination_country": "China", "multiplier": 0.18},
 ]
 
 

@@ -94,6 +94,8 @@ def _safe_parse_xml(raw_bytes):
         return ET.fromstring(text.encode("utf-8"))
 
 
+import html
+
 def parse_rss_feed(url):
     logger.info(f"[RSSCrawler] Fetching and parsing feed: {url}")
     try:
@@ -106,9 +108,9 @@ def parse_rss_feed(url):
         if channel is not None:
             source_title = channel.findtext("title", "RSS Feed")
             for item in channel.findall("item"):
-                title = item.findtext("title", "")
+                title = html.unescape(item.findtext("title", ""))
                 link = item.findtext("link", "")
-                description = item.findtext("description", "")
+                description = html.unescape(item.findtext("description", ""))
                 pub_date = item.findtext("pubDate", "")
                 items.append({
                     "title": title,
@@ -121,10 +123,10 @@ def parse_rss_feed(url):
             # Support Atom format (entry)
             source_title = root.findtext("{http://www.w3.org/2005/Atom}title", "Atom Feed")
             for entry in root.findall("{http://www.w3.org/2005/Atom}entry"):
-                title = entry.findtext("{http://www.w3.org/2005/Atom}title", "")
+                title = html.unescape(entry.findtext("{http://www.w3.org/2005/Atom}title", ""))
                 link_el = entry.find("{http://www.w3.org/2005/Atom}link")
                 link = link_el.attrib.get("href", "") if link_el is not None else ""
-                description = entry.findtext("{http://www.w3.org/2005/Atom}summary", "") or entry.findtext("{http://www.w3.org/2005/Atom}content", "")
+                description = html.unescape(entry.findtext("{http://www.w3.org/2005/Atom}summary", "") or entry.findtext("{http://www.w3.org/2005/Atom}content", ""))
                 pub_date = entry.findtext("{http://www.w3.org/2005/Atom}published", "") or entry.findtext("{http://www.w3.org/2005/Atom}updated", "")
                 items.append({
                     "title": title,
@@ -156,10 +158,10 @@ def is_relevant(item):
     return any(kw in text for kw in KEYWORDS)
 
 def analyze_article_with_llm(title, description, source_name, article_url=""):
-    # If no LLM configured, fallback to neutral mock event to avoid crashing
+    # If no LLM configured, return None to signal failure/skip
     if not settings.LLM_API_KEY:
         logger.warning("[RSSCrawler] LLM_API_KEY is missing. Skipping LLM analysis.")
-        return {"is_market_event": False}
+        return None
 
     client = OpenAI(
         api_key=settings.LLM_API_KEY,
@@ -220,7 +222,7 @@ def analyze_article_with_llm(title, description, source_name, article_url=""):
         return data
     except Exception as e:
         logger.error(f"[RSSCrawler] Failed to analyze article with LLM: {e}")
-        return {"is_market_event": False}
+        return None
 
 def sync_rss_market_events(db=None):
     logger.info("[RSSCrawler] Starting RSS crawl daily task...")
@@ -274,8 +276,12 @@ def sync_rss_market_events(db=None):
             from app.services.qualitative.sentiment_engine import analyze_sentiment_quantitative
             q_analysis = analyze_sentiment_quantitative(item["title"], item["description"])
 
-            # Logic fallback nếu LLM không chạy hoặc không phát hiện sự kiện
-            if not result or not result.get("is_market_event", False):
+            # Nếu LLM chạy thành công, quyết định dựa trên LLM
+            if result is not None:
+                if not result.get("is_market_event", False):
+                    continue
+            else:
+                # Logic fallback nếu LLM không chạy hoặc bị lỗi (result is None)
                 # Fallback rule-based: nếu tin tức có tác động giá rõ rệt (severity >= 0.5)
                 if q_analysis["direction"] != "neutral" and q_analysis["severity"] >= 0.5:
                     text_lower = (item["title"] + " " + item["description"]).lower()

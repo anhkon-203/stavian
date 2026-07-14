@@ -107,7 +107,7 @@ def calculate_ddp_for_lot(
     # 5. Financing Cost
     financing_cost = calculate_financing_cost(db, lot)
 
-    total_ddp = round(fob + freight_cost_ton + insurance + domestic + tariff_cost, 2)
+    total_ddp = round(fob + freight_cost_ton + insurance + domestic + tariff_cost + financing_cost, 2)
 
     return {
         "lot_number": lot_number,

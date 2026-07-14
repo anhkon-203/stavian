@@ -1,108 +1,59 @@
 """
 market_data_fetcher.py
 -----------------------
-Tu dong fetch du lieu thi truong tu cac nguon mien phi:
-  - Brent Crude:  FRED API (primary) -> yfinance BZ=F (fallback)
-  - USD/VND, USD/CNY: open.er-api.com (1 call) -> yfinance fallback
-  - Freight proxy: yfinance BDRY ETF (proxy Baltic Dry Index)
-  - Naphtha proxy: Brent x coefficient (khong co free API thuc)
-  - PP/PE/PVC: hop dong tuong lai chinh (main contract) tren San Giao dich
-    Hang hoa Dai Lien (DCE, Trung Quoc) qua Sina Finance, quy doi CNY -> USD
-    bang ty gia usd_cny cung ngay. PE khong co future rieng o TQ nen dung
-    L0 (LLDPE) lam proxy. Day la gia futures noi dia TQ, KHONG phai gia
-    spot nhap khau khu vuc DNA -> chi mang tinh tham chieu xu huong.
+Standardized external market data fetcher using provider adapters.
+
+Current provider coverage:
+- Brent: FRED -> yfinance
+- FX: open.er-api.com -> yfinance
+- Freight proxy: yfinance BDRY ETF
+- Resin: DCE main contracts via Sina Finance -> convert CNY->USD
+
+When Platts/ICIS/route freight integrations are ready, they can be added
+as adapters in app/services/external_data and registered here without
+changing downstream services.
 """
 
-import json
 import logging
-import re
 from datetime import date
 from typing import Optional
 
-import yfinance as yf
-import requests
-
-from app.core.config import settings
+from app.services.external_data.fred_yfinance_brent_adapter import FredYfinanceBrentAdapter
+from app.services.external_data.er_api_yfinance_fx_adapter import ErApiYfinanceFxAdapter
+from app.services.external_data.yfinance_freight_index_adapter import YfinanceFreightIndexAdapter
+from app.services.external_data.dce_resin_adapter import DceResinAdapter
 
 logger = logging.getLogger(__name__)
 
-FRED_BASE_URL = "https://api.stlouisfed.org/fred/series/observations"
-
-# DCE main-contract symbols (Sina Finance) dung lam nguon gia PP/PE/PVC
 DCE_SYMBOLS = {
-    "price_pp": "PP0",   # Polypropylene
-    "price_pvc": "V0",   # PVC
-    "price_pe": "L0",    # LLDPE - proxy cho PE (TQ khong co future PE thuan)
+    "price_pp": "PP0",
+    "price_pvc": "V0",
+    "price_pe": "L0",
 }
 
-
-def _fred_latest(series_id: str, limit: int = 10) -> Optional[float]:
-    try:
-        params = {
-            "series_id": series_id,
-            "api_key": settings.FRED_API_KEY,
-            "file_type": "json",
-            "sort_order": "desc",
-            "limit": limit,
-        }
-        r = requests.get(FRED_BASE_URL, params=params, timeout=12)
-        r.raise_for_status()
-        obs = [o for o in r.json().get("observations", []) if o["value"] != "."]
-        if obs:
-            return float(obs[0]["value"])
-    except Exception as e:
-        logger.warning(f"FRED {series_id} fetch failed: {e}")
-    return None
-
-
-def _yf_close(ticker: str, period: str = "5d") -> Optional[float]:
-    try:
-        hist = yf.Ticker(ticker).history(period=period)
-        close = hist["Close"].dropna()
-        if not close.empty:
-            return float(close.iloc[-1])
-    except Exception as e:
-        logger.warning(f"yfinance {ticker} fetch failed: {e}")
-    return None
-
-
-def _er_api_rates() -> Optional[dict]:
-    try:
-        r = requests.get("https://open.er-api.com/v6/latest/USD", timeout=10)
-        r.raise_for_status()
-        d = r.json()
-        rates = d.get("rates", {})
-        return {"usd_vnd": rates.get("VND"), "usd_cny": rates.get("CNY")}
-    except Exception as e:
-        logger.warning(f"open.er-api.com fetch failed: {e}")
-    return None
+brent_adapter = FredYfinanceBrentAdapter()
+fx_adapter = ErApiYfinanceFxAdapter()
+freight_adapter = YfinanceFreightIndexAdapter()
+resin_adapter = DceResinAdapter()
 
 
 def fetch_brent_price() -> Optional[float]:
-    """USD/barrel — FRED primary, yfinance fallback."""
-    val = _fred_latest("DCOILBRENTEU")
-    if val:
-        return val
-    return _yf_close("BZ=F")
+    """USD/barrel via registered Brent adapter."""
+    return brent_adapter.fetch_brent_price()
 
 
 def fetch_fx_rates() -> dict:
-    """USD/VND and USD/CNY — open.er-api.com primary, yfinance fallback."""
-    result = _er_api_rates()
-    if result and result.get("usd_vnd") and result.get("usd_cny"):
-        return result
-    return {"usd_vnd": _yf_close("USDVND=X"), "usd_cny": _yf_close("USDCNY=X")}
+    """USD/VND and USD/CNY via registered FX adapter."""
+    return fx_adapter.fetch_fx_rates() or {}
 
 
 def fetch_freight_index() -> Optional[float]:
-    """BDRY ETF as Baltic Dry Index proxy, scaled to represent freight index in USD/FEU."""
-    val = _yf_close("BDRY")
-    if val:
-        return round(val * 150.0, 2)
-    return None
+    """Freight proxy via registered freight adapter."""
+    return freight_adapter.fetch_freight_index()
 
 
 def fetch_naphtha_proxy(brent_price: Optional[float] = None) -> Optional[float]:
+    """Naphtha proxy derived from FRED or Brent fallback."""
     val = _fred_latest("WPU0551", limit=5)
     if val:
         return val
@@ -111,41 +62,66 @@ def fetch_naphtha_proxy(brent_price: Optional[float] = None) -> Optional[float]:
     return None
 
 
+def _fred_latest(series_id: str, limit: int = 10) -> Optional[float]:
+    try:
+        from app.core.config import settings
+        import requests
+
+        base_url = "https://api.stlouisfed.org/fred/series/observations"
+        params = {
+            "series_id": series_id,
+            "api_key": settings.FRED_API_KEY,
+            "file_type": "json",
+            "sort_order": "desc",
+            "limit": limit,
+        }
+        response = requests.get(base_url, params=params, timeout=12)
+        response.raise_for_status()
+        observations = [o for o in response.json().get("observations", []) if o["value"] != "."]
+        if observations:
+            return float(observations[0]["value"])
+    except Exception as exc:
+        logger.warning("FRED %s fetch failed: %s", series_id, exc)
+    return None
+
+
 def _dce_daily_kline(symbol: str) -> Optional[list]:
-    """Daily OHLC kline cho hop dong tuong lai chinh DCE, qua Sina Finance."""
+    import json
+    import re
+
     url = (
         "https://stock2.finance.sina.com.cn/futures/api/jsonp.php/"
         f"var%20_x=/InnerFuturesNewService.getDailyKLine?symbol={symbol}"
     )
     try:
-        r = requests.get(
+        import requests
+
+        response = requests.get(
             url,
             headers={"Referer": "https://finance.sina.com.cn", "User-Agent": "Mozilla/5.0"},
             timeout=15,
         )
-        r.raise_for_status()
-        m = re.search(r"\((\[.*\])\)", r.text)
-        if not m:
+        response.raise_for_status()
+        match = re.search(r"\((\[.*\])\)", response.text)
+        if not match:
             return None
-        return json.loads(m.group(1))
-    except Exception as e:
-        logger.warning(f"Sina DCE kline {symbol} fetch failed: {e}")
+        return json.loads(match.group(1))
+    except Exception as exc:
+        logger.warning("Sina DCE kline %s fetch failed: %s", symbol, exc)
         return None
 
 
 def fetch_resin_prices_cny() -> dict:
-    """
-    Gia dong cua gan nhat (CNY/ton) cua hop dong tuong lai chinh PP/PVC/PE(proxy L)
-    tren San Giao dich Hang hoa Dai Lien (DCE), qua Sina Finance.
-    """
+    """Return resin prices from DCE in CNY."""
     result = {}
     for field, symbol in DCE_SYMBOLS.items():
         kline = _dce_daily_kline(symbol)
-        if kline:
-            try:
-                result[field] = float(kline[-1]["c"])
-            except (KeyError, ValueError, IndexError, TypeError):
-                pass
+        if not kline:
+            continue
+        try:
+            result[field] = float(kline[-1]["c"])
+        except (KeyError, ValueError, IndexError, TypeError):
+            pass
     return result
 
 
@@ -167,8 +143,8 @@ def sync_today_market_data(db) -> dict:
         brent = fetch_brent_price()
         if brent:
             values["price_brent"] = round(brent, 2)
-    except Exception as e:
-        errors.append(f"brent: {e}")
+    except Exception as exc:
+        errors.append(f"brent: {exc}")
 
     try:
         fx = fetch_fx_rates()
@@ -176,33 +152,31 @@ def sync_today_market_data(db) -> dict:
             values["usd_vnd"] = round(float(fx["usd_vnd"]), 0)
         if fx.get("usd_cny"):
             values["usd_cny"] = round(float(fx["usd_cny"]), 4)
-    except Exception as e:
-        errors.append(f"fx_rates: {e}")
+    except Exception as exc:
+        errors.append(f"fx_rates: {exc}")
 
     try:
         freight = fetch_freight_index()
         if freight:
             values["freight_index"] = round(freight, 4)
-    except Exception as e:
-        errors.append(f"freight: {e}")
+    except Exception as exc:
+        errors.append(f"freight: {exc}")
 
     try:
         naphtha = fetch_naphtha_proxy(values.get("price_brent"))
         if naphtha:
             values["price_naphtha"] = round(naphtha, 2)
-    except Exception as e:
-        errors.append(f"naphtha: {e}")
+    except Exception as exc:
+        errors.append(f"naphtha: {exc}")
 
-    # PP/PE/PVC: hop dong tuong lai DCE (CNY/ton) -> quy doi USD/ton bang usd_cny.
-    # Neu ty gia moi khong fetch duoc, fallback ve ty gia gan nhat da luu trong DB.
     usd_cny = values.get("usd_cny") or (last.usd_cny if last else None)
     if usd_cny:
         try:
             resin_cny = fetch_resin_prices_cny()
             for field, cny_price in resin_cny.items():
-                values[field] = round(cny_price / usd_cny, 2)
-        except Exception as e:
-            errors.append(f"resin_prices: {e}")
+                values[field] = round(cny_price / float(usd_cny), 2)
+        except Exception as exc:
+            errors.append(f"resin_prices: {exc}")
 
     if not values:
         return {"date": str(today), "fields_updated": [], "values": {}, "errors": errors or ["All fetches failed"]}
@@ -213,7 +187,6 @@ def sync_today_market_data(db) -> dict:
         db.commit()
         db.refresh(existing)
     else:
-        # Carry forward resin prices khi khong fetch duoc gia moi (VD: ty gia CNY thieu).
         new_row = PriceData(
             date=today,
             price_pp=values.get("price_pp", last.price_pp if last else 0.0),
@@ -229,5 +202,5 @@ def sync_today_market_data(db) -> dict:
         db.add(new_row)
         db.commit()
 
-    logger.info(f"Market data synced for {today}: {values}")
+    logger.info("Market data synced for %s: %s", today, values)
     return {"date": str(today), "fields_updated": list(values.keys()), "values": values, "errors": errors}

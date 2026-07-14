@@ -13,7 +13,19 @@
  */
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
+const API_BASE_URL = (() => {
+  const envUrl = import.meta.env.VITE_API_BASE_URL;
+  if (envUrl) return envUrl;
+
+  if (typeof window !== 'undefined') {
+    const hostname = window.location.hostname;
+    if (hostname === 'localhost' || hostname === '127.0.0.1') {
+      return 'http://localhost:8000/api';
+    }
+  }
+
+  return '/api';
+})();
 
 // ─────────────────────────────────────────────
 // Base class — shared Axios instance + helpers
@@ -249,6 +261,26 @@ class ChatService extends ApiClient {
   async sendQuery(message, chatHistory = [], commodity = null) {
     return this.post('/chat', { message, history: chatHistory, commodity });
   }
+
+  async sendDdpQuery(message, history = [], lot = {}, rec = {}) {
+    return this.post('/chat/ddp', { message, history, lot, rec });
+  }
+
+  async getInsights(commodity = 'overview') {
+    return this.get('/chat/insights', { commodity });
+  }
+
+  async getSuggestions(commodity = 'overview', q = '') {
+    return this.get('/chat/suggestions', { commodity, q });
+  }
+
+  async getContext(commodity = 'overview') {
+    return this.get('/chat/context', { commodity });
+  }
+
+  async getEvents(commodity = 'overview', q = '') {
+    return this.get('/chat/events', { commodity, q });
+  }
 }
 
 // ─────────────────────────────────────────────
@@ -335,6 +367,10 @@ class MarketIntelligenceService extends ApiClient {
       sku_code: sku,
       safety_stock_threshold: safetyThreshold
     });
+  }
+
+  async getArbitrageRecommendations(commodity = '', sourceType = '') {
+    return this.get('/arbitrage/recommendations', { commodity: commodity || undefined, source_type: sourceType || undefined });
   }
 
   async getMarketSnapshot() {

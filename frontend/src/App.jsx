@@ -1,29 +1,56 @@
 /**
- * App.jsx — Single Page Application root with React.lazy code-splitting.
+ * App.jsx — Single Page Application root with hash-based routing.
  *
- * Performance architecture:
- *  - React.lazy() splits each page into a separate JS chunk
- *  - Suspense fallback shows a skeleton while the chunk loads
- *  - Navigation uses state (no full page reload)
- *  - Language and page state persisted to localStorage
+ * Routes:
+ *  - #/dashboard
+ *  - #/intelligence
+ *  - #/intelligence/:tab
+ *  - #/data-entry
+ *
+ * Default route: #/dashboard
  */
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import {
-  Sun, Moon, TrendingUp, FileText, Layers,
+  TrendingUp, FileText, Layers,
   Activity, Bot, Database, Loader2
 } from 'lucide-react';
 import ChatbotDrawer from './components/ChatbotDrawer';
 import AlertPanel from './components/AlertPanel';
 import { PageLoadingSkeleton } from './components/LoadingSkeleton';
 
-// ── Code-split pages — each loads as a separate JS chunk ──────────────────────
-const Dashboard   = lazy(() => import('./pages/Dashboard'));
-const Intelligence = lazy(() => import('./pages/Intelligence'));
-const DataEntry   = lazy(() => import('./pages/DataEntry'));
+// ── Code-split pages ──────────────────────────────────────────────────────────
+const Dashboard      = lazy(() => import('./pages/Dashboard'));
+const Intelligence   = lazy(() => import('./pages/Intelligence'));
+const DataEntry      = lazy(() => import('./pages/DataEntry'));
 
-// ─────────────────────────────────────────────
-// Suspense fallback
-// ─────────────────────────────────────────────
+// ── Tab registry ─────────────────────────────────────────────────────────────
+import { INTEL_TABS } from './pages/intelligence/tabs';
+
+const VALID_PAGES = ['dashboard', 'intelligence', 'data-entry'];
+
+function parseHash() {
+  if (typeof window === 'undefined') return { page: 'dashboard', intelTab: 'ddp' };
+  const raw = (window.location.hash || '#/dashboard').replace(/^#/, '');
+  if (!raw || raw === '/') return { page: 'dashboard', intelTab: 'ddp' };
+
+  // Support both `/intelligence/arbitrage` and legacy `intelligence/arbitrage`
+  const normalized = raw.startsWith('/') ? raw.slice(1) : raw;
+  const segments = normalized.split('/').filter(Boolean);
+  const page = VALID_PAGES.includes(segments[0]) ? segments[0] : 'dashboard';
+
+  let intelTab = 'ddp';
+  if (page === 'intelligence' && segments[1]) {
+    intelTab = INTEL_TABS[segments[1]] ? segments[1] : 'ddp';
+  }
+
+  return { page, intelTab };
+}
+
+function buildHash(page, intelTab) {
+  if (page === 'intelligence') return `#/intelligence/${intelTab}`;
+  return `#/${page}`;
+}
+
 function PageFallback() {
   return (
     <div className="animate-fade-in">
@@ -32,30 +59,45 @@ function PageFallback() {
   );
 }
 
-// ─────────────────────────────────────────────
+// ──────────────────────────────────────────────
 // Navigation config
-// ─────────────────────────────────────────────
+// ──────────────────────────────────────────────
 const NAV_ITEMS = [
-  { key: 'dashboard',   icon: Activity,  labelVi: 'Dự báo giá',      labelEn: 'Price Forecast' },
-  { key: 'intelligence',icon: FileText,  labelVi: 'Tình báo thị trường', labelEn: 'Market Intel' },
-  { key: 'data-entry',  icon: Database,  labelVi: 'Nhập liệu',        labelEn: 'Data Entry' },
+  { key: 'dashboard',    icon: Activity,  labelVi: 'Dự báo giá',       labelEn: 'Price Forecast' },
+  { key: 'intelligence', icon: FileText,  labelVi: 'Dự báo thị trường', labelEn: 'Market Forecast' },
+  { key: 'data-entry',   icon: Database,  labelVi: 'Nhập liệu',         labelEn: 'Data Entry' },
 ];
 
-// ─────────────────────────────────────────────
-// App
-// ─────────────────────────────────────────────
 function App() {
-  const [currentPage, setCurrentPage] = useState(() => {
-    return sessionStorage.getItem('stavian_page') || 'dashboard';
-  });
+  const initial = parseHash();
+  const [route, setRoute] = useState(() => ({
+    page: initial.page,
+    intelTab: initial.intelTab,
+  }));
+
+  useEffect(() => {
+    const onHash = () => {
+      const next = parseHash();
+      setRoute(next);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const navigate = (page, intelTab) => {
+    const next = { page, intelTab: intelTab || route.intelTab };
+    setRoute(next);
+    window.location.hash = buildHash(next.page, next.intelTab);
+  };
+
+  const toggleLanguage = () => {
+    const next = language === 'vi' ? 'en' : 'vi';
+    setLanguage(next);
+  };
+
   const [language, setLanguage] = useState(() => {
     return localStorage.getItem('language') || 'vi';
   });
-
-  // Persist state
-  useEffect(() => {
-    sessionStorage.setItem('stavian_page', currentPage);
-  }, [currentPage]);
 
   useEffect(() => {
     localStorage.setItem('language', language);
@@ -66,9 +108,9 @@ function App() {
     document.documentElement.classList.remove('dark');
   }, []);
 
-  const toggleLanguage = () => setLanguage((l) => (l === 'vi' ? 'en' : 'vi'));
-
-  const subtitle = language === 'vi' ? 'Tình Báo Thị Trường AI' : 'AI Market Intelligence';
+  const subtitle = language === 'vi' ? 'Dự Báo Thị Trường AI' : 'AI Market Forecast';
+  const currentPage = route.page;
+  const intelTab = route.intelTab;
 
   return (
     <div className="min-h-screen bg-bg-light text-slate-800 transition-colors duration-300 relative overflow-x-hidden">
@@ -106,7 +148,7 @@ function App() {
                 <button
                   key={key}
                   id={`nav-${key}`}
-                  onClick={() => setCurrentPage(key)}
+                  onClick={() => navigate(key, key === 'intelligence' ? intelTab : undefined)}
                   aria-current={currentPage === key ? 'page' : undefined}
                   className={`px-2 md:px-4 py-2 rounded-lg font-medium text-xs flex items-center gap-1 md:gap-2 transition-all click-scale ${
                     currentPage === key
@@ -141,7 +183,11 @@ function App() {
               <Dashboard language={language} theme="light" />
             )}
             {currentPage === 'intelligence' && (
-              <Intelligence language={language} />
+              <Intelligence
+                language={language}
+                activeTab={intelTab}
+                onTabChange={(next) => navigate('intelligence', next)}
+              />
             )}
             {currentPage === 'data-entry' && (
               <DataEntry language={language} />

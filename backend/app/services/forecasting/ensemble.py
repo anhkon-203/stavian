@@ -1,6 +1,9 @@
 import time
+import os
+import json
 import numpy as np
 import pandas as pd
+from datetime import date, datetime
 from app.services.forecasting.baselines import sarima_forecast
 from app.services.forecasting.ml_models import XGBoostForecaster, TimesFMForecaster
 from app.services.forecasting.lgbm_model import LightGBMForecaster
@@ -9,6 +12,50 @@ from app.services.forecasting.prophet_model import ProphetForecaster
 # In-process forecast cache: key -> (timestamp, result)
 _FORECAST_CACHE: dict = {}
 _FORECAST_CACHE_TTL = 300  # 5 minutes
+
+ENSEMBLE_CACHE_FILE = None
+try:
+    from app.core.config import settings
+    ENSEMBLE_CACHE_FILE = os.path.join(settings.BASE_DIR, "ensemble_forecast_cache.json")
+except Exception:
+    pass
+
+_PERSISTENT_CACHE_TTL = 12 * 3600  # 12 hours
+
+def _load_persistent_ensemble_cache() -> dict:
+    if ENSEMBLE_CACHE_FILE and os.path.exists(ENSEMBLE_CACHE_FILE):
+        try:
+            with open(ENSEMBLE_CACHE_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {}
+
+def _save_persistent_ensemble_cache(cache_data: dict):
+    if ENSEMBLE_CACHE_FILE:
+        try:
+            with open(ENSEMBLE_CACHE_FILE, "w", encoding="utf-8") as f:
+                json.dump(cache_data, f, ensure_ascii=False)
+        except Exception:
+            pass
+
+def clear_ensemble_persistent_cache():
+    if ENSEMBLE_CACHE_FILE and os.path.exists(ENSEMBLE_CACHE_FILE):
+        try:
+            os.remove(ENSEMBLE_CACHE_FILE)
+        except Exception:
+            pass
+
+def _convert_numpy(obj):
+    if isinstance(obj, np.ndarray):
+        return obj.tolist()
+    if isinstance(obj, (datetime, date)):
+        return obj.strftime("%Y-%m-%d")
+    if isinstance(obj, dict):
+        return {k: _convert_numpy(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_convert_numpy(v) for v in obj]
+    return obj
 
 def get_ensemble_forecast(
     commodity: str, 
@@ -47,11 +94,38 @@ def get_ensemble_forecast(
 
     # Cache lookup
     _cache_key = (commodity, steps, round(brent_change_pct, 3), round(freight_change_pct, 3), round(sentiment_shock, 4))
+    _cache_key_str = f"{commodity}:{steps}:{round(brent_change_pct, 3)}:{round(freight_change_pct, 3)}:{round(sentiment_shock, 4)}"
     _now = time.time()
+    
+    # 1. Check in-memory cache first
     if _cache_key in _FORECAST_CACHE:
         _ts, _cached = _FORECAST_CACHE[_cache_key]
         if _now - _ts < _FORECAST_CACHE_TTL:
             return _cached
+
+    # 2. Check persistent disk cache
+    disk_cache = _load_persistent_ensemble_cache()
+    if _cache_key_str in disk_cache:
+        entry = disk_cache[_cache_key_str]
+        _ts = entry.get("timestamp", 0)
+        if _now - _ts < _PERSISTENT_CACHE_TTL:
+            _cached = entry.get("data")
+            try:
+                # Convert lists back to numpy arrays for compatibility
+                _cached["forecast"] = np.array(_cached["forecast"])
+                _cached["lower"] = np.array(_cached["lower"])
+                _cached["upper"] = np.array(_cached["upper"])
+                for model in _cached["components"]:
+                    _cached["components"][model]["forecast"] = np.array(_cached["components"][model]["forecast"])
+                    _cached["components"][model]["lower"] = np.array(_cached["components"][model]["lower"])
+                    _cached["components"][model]["upper"] = np.array(_cached["components"][model]["upper"])
+                
+                # Store in in-memory cache
+                _FORECAST_CACHE[_cache_key] = (_ts, _cached)
+                return _cached
+            except Exception as e:
+                _logging = __import__("logging")
+                _logging.getLogger(__name__).warning(f"Failed to parse persistent cache: {e}")
     
     # 1. Initialize forecasters
     xgb_forecaster = XGBoostForecaster(commodity)
@@ -173,7 +247,20 @@ def get_ensemble_forecast(
         }
     }
 
-    # Store in cache
+    # Store in in-memory cache
     _FORECAST_CACHE[_cache_key] = (time.time(), _result)
+
+    # Store in persistent disk cache
+    try:
+        disk_cache = _load_persistent_ensemble_cache()
+        serializable_result = _convert_numpy(_result)
+        disk_cache[_cache_key_str] = {
+            "timestamp": time.time(),
+            "data": serializable_result
+        }
+        _save_persistent_ensemble_cache(disk_cache)
+    except Exception as e:
+        _logging = __import__("logging")
+        _logging.getLogger(__name__).warning(f"Failed to save to persistent cache: {e}")
 
     return _result
