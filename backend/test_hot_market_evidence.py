@@ -12,7 +12,7 @@ from app.services.hot_market_service import calculate_hot_market_ranking
 
 
 def test_hot_market_has_evidence_bundle():
-    db = init_db(":memory:")
+    db = init_db("sqlite:///:memory:")
     result = calculate_hot_market_ranking(db, "pp")
     rankings = result.get("ranking", [])
     assert len(rankings) > 0, "Need seed data"
@@ -32,7 +32,7 @@ def test_hot_market_has_evidence_bundle():
 
 
 def test_hot_market_summary_has_numbers():
-    db = init_db(":memory:")
+    db = init_db("sqlite:///:memory:")
     result = calculate_hot_market_ranking(db, "pp")
     import re
     for item in result["ranking"]:

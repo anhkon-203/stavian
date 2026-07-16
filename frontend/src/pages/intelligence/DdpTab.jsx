@@ -1,6 +1,34 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Filter, Sparkles, RefreshCw, Info, DollarSign } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Filter, Sparkles, RefreshCw, Info, DollarSign, HelpCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import { marketIntelligenceService } from '../../services/api';
+
+// Tooltip component
+function Tooltip({ content, children }) {
+  const [show, setShow] = useState(false);
+  const ref = useRef();
+
+  return (
+    <span className="relative inline-flex items-center" ref={ref}>
+      <span
+        onMouseEnter={() => setShow(true)}
+        onMouseLeave={() => setShow(false)}
+        className="cursor-help"
+      >
+        {children}
+      </span>
+      {show && (
+        <div className="absolute z-50 bottom-full left-1/2 -translate-x-1/2 mb-2 w-72 p-3 bg-slate-900 text-white text-xs rounded-lg shadow-xl border border-slate-700">
+          <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-900"></div>
+          <div className="space-y-1.5">
+            {content.map((item, idx) => (
+              <div key={idx}>{item}</div>
+            ))}
+          </div>
+        </div>
+      )}
+    </span>
+  );
+}
 
 export default function DdpTab({ language = 'vi', onSelectLot }) {
   const [ddpRecs, setDdpRecs] = useState([]);
@@ -98,7 +126,7 @@ export default function DdpTab({ language = 'vi', onSelectLot }) {
           </select>
           <input value={filterDestination} onChange={(e) => setFilterDestination(e.target.value)} placeholder={language === 'vi' ? 'Nước đích' : 'Destination'} className="flex-1 md:flex-none px-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold focus:outline-none focus:border-indigo-500" />
           <input value={minMargin} onChange={(e) => setMinMargin(e.target.value)} inputMode="decimal" placeholder={language === 'vi' ? 'Margin tối thiểu' : 'Min margin'} className="flex-1 md:flex-none px-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold focus:outline-none focus:border-indigo-500" />
-          <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="flex-1 md:flex-none px-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold focus:outline-none focus:border-indigo-500" defaultValue="">
+          <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="flex-1 md:flex-none px-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold focus:outline-none focus:border-indigo-500">
             <option value="" disabled>{language === 'vi' ? 'Sắp xếp' : 'Sort'}</option>
             <option value="margin-desc">{language === 'vi' ? 'Biên: Cao → Thấp' : 'Margin: High → Low'}</option>
             <option value="margin-asc">{language === 'vi' ? 'Biên: Thấp → Cao' : 'Margin: Low → High'}</option>
@@ -143,37 +171,106 @@ export default function DdpTab({ language = 'vi', onSelectLot }) {
                   }`}>
                     <div className="space-y-3">
                       <div className="flex items-center justify-between border-b border-neutral-200/50 dark:border-neutral-800/50 pb-2">
-                        <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200 flex items-center gap-1.5"><DollarSign className="h-3.5 w-3.5 text-neutral-400" />{rec.destination_country}</span>
-                        <span className="text-xs font-black px-2 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 border border-neutral-200/20 dark:border-neutral-700/20">#{rec.rank}</span>
+                        <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200 flex items-center gap-1.5">
+                          <DollarSign className="h-3.5 w-3.5 text-neutral-400" />
+                          {rec.destination_country}
+                        </span>
+                        <Tooltip content={[
+                          <span key="title" className="font-bold text-cyan-300 block mb-1">Xếp hạng thị trường</span>,
+                          <span key="desc" className="text-slate-300">Thị trường được xếp hạng theo biên lợi nhuận (margin) cao nhất. #1 = thị trường tốt nhất.</span>
+                        ]}>
+                          <span className="text-xs font-black px-2 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 border border-neutral-200/20 dark:border-neutral-700/20 cursor-help hover:bg-cyan-100 dark:hover:bg-cyan-900/30 hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors">
+                            #{rec.rank}
+                          </span>
+                        </Tooltip>
                       </div>
                       <div className="space-y-2 text-xs">
-                        <div className="flex justify-between items-center"><span className="text-neutral-500 font-semibold">FOB</span><span className="font-extrabold text-neutral-700 dark:text-neutral-300">${formatNumber(rec.fob_cost_usd_per_ton)}</span></div>
-                        <div className="flex justify-between items-center"><span className="text-neutral-500 font-semibold">DDP</span><span className="font-extrabold text-neutral-700 dark:text-neutral-300">${formatNumber(rec.ddp)}</span></div>
-                        <div className="flex justify-between items-center"><span className="text-neutral-500 font-semibold">Target</span><span className="font-extrabold text-neutral-700 dark:text-slate-300">${formatNumber(rec.target_price)}</span></div>
+                        <Tooltip content={[
+                          <span key="title" className="font-bold text-indigo-300 block mb-1">FOB (Free On Board)</span>,
+                          <span key="desc" className="text-slate-300">Giá mua từ nhà sản xuất tại kho nguồn. Đây là chi phí gốc của lô hàng.</span>
+                        ]}>
+                          <span className="flex items-center gap-0.5 text-neutral-500 font-semibold hover:text-indigo-500 transition-colors">
+                            FOB
+                            <HelpCircle className="h-3 w-3 opacity-50" />
+                          </span>
+                        </Tooltip>
+                        <div className="font-extrabold text-neutral-700 dark:text-neutral-300">${formatNumber(rec.fob_cost_usd_per_ton)}</div>
+
+                        <Tooltip content={[
+                          <span key="title" className="font-bold text-emerald-300 block mb-1">DDP (Delivered Duty Paid)</span>,
+                          <span key="desc" className="text-slate-300">Giá tới tay tại thị trường đích, bao gồm:</span>,
+                          <span key="list" className="text-slate-400 mt-1 block">• FOB (giá mua)</span>,
+                          <span key="list2" className="text-slate-400">• Freight (cước biển)</span>,
+                          <span key="list3" className="text-slate-400">• Insurance (bảo hiểm $2/T)</span>,
+                          <span key="list4" className="text-slate-400">• Domestic (nội địa $5/T)</span>,
+                          <span key="list5" className="text-slate-400">• Tariff (thuế nhập khẩu)</span>,
+                          <span key="list6" className="text-slate-400">• Financing (tài chính)</span>
+                        ]}>
+                          <span className="flex items-center gap-0.5 text-neutral-500 font-semibold hover:text-emerald-500 transition-colors">
+                            DDP
+                            <HelpCircle className="h-3 w-3 opacity-50" />
+                          </span>
+                        </Tooltip>
+                        <div className="font-extrabold text-neutral-700 dark:text-neutral-300">${formatNumber(rec.ddp)}</div>
+
+                        <Tooltip content={[
+                          <span key="title" className="font-bold text-amber-300 block mb-1">Target Price</span>,
+                          <span key="desc" className="text-slate-300">Giá có thể bán được tại thị trường đích. Ưu tiên theo thứ tự:</span>,
+                          <span key="list1" className="text-slate-400 mt-1 block">1. Bid khách hàng (đang mở)</span>,
+                          <span key="list2" className="text-slate-400">2. Giá bán trung bình lịch sử</span>,
+                          <span key="list3" className="text-slate-400">3. Giá thị trường tham chiếu</span>
+                        ]}>
+                          <span className="flex items-center gap-0.5 text-neutral-500 font-semibold hover:text-amber-500 transition-colors">
+                            Target
+                            <HelpCircle className="h-3 w-3 opacity-50" />
+                          </span>
+                        </Tooltip>
+                        <div className="font-extrabold text-neutral-700 dark:text-slate-300">${formatNumber(rec.target_price)}</div>
+                      </div>
+                      <div className="border-t border-neutral-200/40 dark:border-neutral-800/40 mt-4 pt-3">
+                        <Tooltip content={[
+                          <span key="title" className="font-bold text-cyan-300 block mb-1">Biên Lợi Nhuận (Margin)</span>,
+                          <span key="formula" className="text-slate-300 block">Margin = Target - DDP</span>,
+                          <span key="desc" className="text-slate-400 mt-1 block">Lợi nhuận kỳ vọng mỗi tấn khi bán sang thị trường này.</span>,
+                          <span key="pos" className="text-emerald-400 mt-1 block">• Margin dương → Có lời</span>,
+                          <span key="neg" className="text-rose-400">• Margin âm → Lỗ</span>
+                        ]}>
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs text-neutral-500 dark:text-neutral-500 font-bold uppercase tracking-wider flex items-center gap-0.5 hover:text-cyan-500 transition-colors">
+                              Margin
+                              <HelpCircle className="h-3 w-3 opacity-50" />
+                            </span>
+                            <span className={`text-base font-serif font-black ${rec.margin >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>{rec.margin >= 0 ? '+' : ''}{formatNumber(rec.margin)} USD</span>
+                          </div>
+                        </Tooltip>
+                      </div>
+                      <div className="flex items-center justify-end mt-2">
+                        <Tooltip content={[
+                          <span key="title" className="font-bold text-emerald-300 block mb-1">Khuyến nghị AI</span>,
+                          <span key="long" className="text-emerald-400 block">LONG: Xuất khẩu mạnh - biên tốt + giá tăng</span>,
+                          <span key="sell" className="text-emerald-300 block">SELL: Bán ngay - khóa biên trước giá giảm</span>,
+                          <span key="hold" className="text-amber-400 block">HOLD: Giữ hàng - chờ thời điểm tốt hơn</span>,
+                          <span key="short" className="text-rose-400 block">SHORT: Tạm dừng - margin âm sâu</span>
+                        ]}>
+                          <span className={`text-xs font-black px-2.5 py-1 rounded border shadow-sm cursor-help ${
+                            rec.recommendation === 'LONG' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                              : rec.recommendation === 'SELL' ? 'bg-emerald-600/10 text-emerald-700 dark:text-emerald-300 border-emerald-600/20'
+                              : rec.recommendation === 'HOLD' ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                              : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
+                          }`}>{rec.recommendation}</span>
+                        </Tooltip>
                       </div>
                     </div>
-                  <div className="border-t border-neutral-200/40 dark:border-neutral-800/40 mt-4 pt-3 flex items-center justify-between">
-                    <div>
-                      <span className="text-xs text-neutral-500 dark:text-neutral-500 font-bold uppercase tracking-wider block">Margin</span>
-                      <span className={`text-base font-serif font-black ${rec.margin >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>{rec.margin >= 0 ? '+' : ''}{formatNumber(rec.margin)} USD</span>
-                    </div>
-                    <span className={`text-xs font-black px-2.5 py-1 rounded border shadow-sm ${
-                      rec.recommendation === 'LONG' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
-                        : rec.recommendation === 'SELL' ? 'bg-emerald-600/10 text-emerald-700 dark:text-emerald-300 border-emerald-600/20'
-                        : rec.recommendation === 'HOLD' ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
-                        : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
-                    }`}>{rec.recommendation}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectLot?.({ lot, rec });
-                    }}
-                    className="mt-3 w-full text-center text-xs font-bold text-indigo-500 border-t border-slate-100 dark:border-slate-800/30 pt-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                  >
-                    {language === 'vi' ? 'Xem phân tích' : 'View Analysis'}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectLot?.({ lot, rec });
+                      }}
+                      className="mt-3 w-full text-center text-xs font-bold text-indigo-500 border-t border-slate-100 dark:border-slate-800/30 pt-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    >
+                      {language === 'vi' ? 'Xem phân tích' : 'View Analysis'}
+                    </button>
                   </div>
                 ))}
               </div>

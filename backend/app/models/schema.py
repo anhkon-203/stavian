@@ -23,6 +23,8 @@ def init_db(url: str = ":memory:") -> Session:
     from app.models import sap_schema  # noqa: F401 — đăng ký tables
     from app.models import freight_schema  # noqa: F401
     from app.models import tariff_schema  # noqa: F401
+    from app.models import platt_schema  # noqa: F401 — Platt price reports
+    from app.models import price_unified  # noqa: F401 — multi-source price_unified + alert_log
 
     engine = create_engine(
         url,

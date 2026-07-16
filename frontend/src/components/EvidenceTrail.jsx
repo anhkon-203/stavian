@@ -1,42 +1,154 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, ExternalLink, Database, Calendar, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronUp, CheckCircle2, AlertCircle, TrendingUp, TrendingDown, Package, DollarSign, Info } from 'lucide-react';
 
 /**
- * Render EvidenceBundle — can cu dinh luong cho moi quyet dinh AI.
+ * ReasoningRenderer - Render markdown-like rationale từ backend.
+ * Hỗ trợ: ## headers, **bold**, 1. numbered lists, - bullet lists
+ */
+export function ReasoningRenderer({ content, language = 'vi' }) {
+  if (!content) return null;
+
+  const blocks = content.split(/\n{2,}/);
+  const nodes = [];
+  let listBuffer = [];
+
+  const flushList = (type = 'ul') => {
+    if (!listBuffer.length) return;
+    const Tag = type === 'ol' ? 'ol' : 'ul';
+    const listClass = type === 'ol'
+      ? 'list-decimal list-inside space-y-1 ml-3'
+      : 'list-disc list-inside space-y-1 ml-3';
+    nodes.push(
+      <Tag key={`list-${nodes.length}`} className={listClass}>
+        {listBuffer.map((item, idx) => (
+          <li key={idx} className="text-[11px] text-slate-700 leading-relaxed">
+            {renderInline(item)}
+          </li>
+        ))}
+      </Tag>
+    );
+    listBuffer = [];
+  };
+
+  const renderInline = (text) => {
+    const parts = text.split(/(\*\*[^*]+\*\*)/g);
+    return parts.map((part, idx) => {
+      if (part.startsWith('**') && part.endsWith('**')) {
+        return <strong key={idx} className="font-bold text-slate-900">{part.slice(2, -2)}</strong>;
+      }
+      return part;
+    });
+  };
+
+  blocks.forEach((block) => {
+    const trimmed = block.trim();
+    if (!trimmed) return;
+
+    // ## Headers
+    const headerMatch = trimmed.match(/^##\s+(.+)$/);
+    if (headerMatch) {
+      flushList();
+      const icon = headerMatch[1].includes('SELL') ? (
+        <TrendingUp className="h-3.5 w-3.5 text-emerald-600" />
+      ) : headerMatch[1].includes('HOLD') ? (
+        <Info className="h-3.5 w-3.5 text-amber-600" />
+      ) : (
+        <Package className="h-3.5 w-3.5 text-slate-600" />
+      );
+      nodes.push(
+        <div key={`h-${nodes.length}`} className="flex items-center gap-2 mt-3 mb-1">
+          {icon}
+          <h4 className="text-xs font-black text-slate-800 uppercase tracking-wide">
+            {renderInline(headerMatch[1])}
+          </h4>
+        </div>
+      );
+      return;
+    }
+
+    // Numbered lists
+    const numberedItems = trimmed.match(/^\d+\.\s+(.+)$/gm);
+    if (numberedItems) {
+      flushList('ul');
+      numberedItems.forEach((item) => {
+        const match = item.match(/^\d+\.\s+(.+)$/);
+        if (match) listBuffer.push(match[1].trim());
+      });
+      flushList('ol');
+      return;
+    }
+
+    // Bullet lists
+    const bulletItems = trimmed.match(/^-\s+(.+)$/gm);
+    if (bulletItems && bulletItems.length > 0 && !trimmed.includes('\n- ')) {
+      // Multiple bullets on same block
+      flushList('ul');
+      bulletItems.forEach((item) => {
+        const match = item.match(/^-\s+(.+)$/);
+        if (match) listBuffer.push(match[1].trim());
+      });
+      flushList('ul');
+      return;
+    }
+
+    // Single bullet
+    const singleBullet = trimmed.match(/^-\s+(.+)$/);
+    if (singleBullet) {
+      listBuffer.push(singleBullet[1].trim());
+      flushList('ul');
+      return;
+    }
+
+    flushList();
+    nodes.push(
+      <p key={`p-${nodes.length}`} className="text-[11px] text-slate-600 leading-relaxed">
+        {renderInline(trimmed)}
+      </p>
+    );
+  });
+
+  flushList();
+  return <div className="space-y-1">{nodes}</div>;
+}
+
+/**
+ * EvidenceTrail - Hiển thị căn cứ đơn giản để thuyết phục user.
+ * Chỉ show: summary + key metrics + confidence badge.
+ * KHÔNG show: formula, input names, database technical details.
  *
  * Props:
- *   - bundle: EvidenceBundle | null | undefined (null -> return null, silent fallback)
+ *   - bundle: EvidenceBundle | null | undefined
  *   - language: 'vi' | 'en'
- *   - defaultOpen: boolean (default false)
- *   - title: string (optional, override mac dinh)
  */
-export default function EvidenceTrail({ bundle, language = 'vi', defaultOpen = false, title }) {
-  const [isOpen, setIsOpen] = useState(defaultOpen);
+export default function EvidenceTrail({ bundle, language = 'vi' }) {
+  const [isOpen, setIsOpen] = useState(false);
 
   if (!bundle || !bundle.steps || bundle.steps.length === 0) return null;
 
-  const summary = language === 'vi' ? bundle.summary_vi : bundle.summary_en;
+  const steps = bundle.steps || [];
   const freshness = bundle.data_freshness || {};
-  const gaps = bundle.data_gaps || [];
   const isStale = isStaleData(freshness.oldest);
 
-  const defaultTitle = language === 'vi' ? 'Can cu dinh luong' : 'Quantitative Basis';
+  // Tính confidence tổng hợp (trung bình result nếu là số)
+  const avgConfidence = steps.reduce((acc, step) => {
+    if (typeof step.result === 'number' && step.result > 0) {
+      return acc + step.result;
+    }
+    return acc;
+  }, 0) / (steps.length || 1);
 
   return (
-    <div className="mt-3 rounded-xl border border-indigo-100/60 bg-gradient-to-br from-indigo-50/40 to-white shadow-sm overflow-hidden">
+    <div className="mt-3 rounded-xl border border-indigo-100/60 bg-gradient-to-br from-indigo-50/30 to-white shadow-sm overflow-hidden">
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         className="w-full px-4 py-2.5 flex items-center gap-2 text-left hover:bg-indigo-50/40 transition-colors"
         aria-expanded={isOpen}
       >
-        <Sparkles className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
+        <CheckCircle2 className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
         <span className="text-[10px] font-black uppercase tracking-widest text-indigo-600 flex-1">
-          {title || defaultTitle}
+          {language === 'vi' ? 'Căn cứ phân tích' : 'Analysis Basis'}
         </span>
-        {!isOpen && summary && (
-          <span className="text-[10px] text-slate-500 truncate max-w-[60%]">{summary}</span>
-        )}
         {isOpen ? (
           <ChevronUp className="h-3.5 w-3.5 text-slate-400 shrink-0" />
         ) : (
@@ -45,96 +157,55 @@ export default function EvidenceTrail({ bundle, language = 'vi', defaultOpen = f
       </button>
 
       {isOpen && (
-        <div className="px-4 pb-4 space-y-3 border-t border-indigo-100/50 pt-3 animate-fade-in">
-          {summary && (
-            <p className="text-[11px] text-slate-700 leading-relaxed font-medium italic">
-              {summary}
+        <div className="px-4 pb-3 border-t border-indigo-100/50 pt-3 space-y-2.5 animate-fade-in">
+          {/* Summary */}
+          {bundle.summary_vi && (
+            <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed font-medium">
+              {language === 'vi' ? bundle.summary_vi : bundle.summary_en}
             </p>
           )}
 
-          {gaps.length > 0 && (
-            <div className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1">
-              {language === 'vi'
-                ? `Thieu du lieu: ${gaps.join(', ')}`
-                : `Missing: ${gaps.join(', ')}`}
-            </div>
-          )}
-
-          <ol className="space-y-2.5 list-none pl-0">
-            {bundle.steps.map((step, i) => (
-              <li
-                key={i}
-                className="border-l-2 border-indigo-200 pl-3 py-1 relative"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-indigo-700">
+          {/* Key metrics grid */}
+          <div className="grid grid-cols-2 gap-2">
+            {steps.slice(0, 4).map((step, i) => (
+              <div key={i} className="p-2 rounded-lg bg-white/60 dark:bg-neutral-800/30 border border-indigo-100/50">
+                <div className="flex items-center justify-between">
+                  <span className="text-[9px] font-bold text-indigo-500 uppercase tracking-wider">
                     {language === 'vi' ? step.label_vi : step.label_en}
                   </span>
-                  {step.result !== undefined && step.result !== null && (
-                    <span className="text-[10px] font-mono font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded shrink-0">
-                      {formatResult(step.result)}
+                  {typeof step.result === 'number' && step.result > 0 && step.result <= 100 && (
+                    <span className="text-[10px] font-black text-indigo-600">
+                      {step.result.toFixed(0)}%
                     </span>
                   )}
                 </div>
-                {step.formula && (
-                  <code className="block text-[10px] text-slate-500 font-mono mt-0.5 leading-relaxed">
-                    {step.formula}
-                  </code>
-                )}
+                {/* Show first input value if available */}
                 {step.inputs && step.inputs.length > 0 && (
-                  <ul className="mt-1 space-y-0.5">
-                    {step.inputs.map((inp, j) => (
-                      <li key={j} className="text-[10px] text-slate-600 flex items-start gap-1.5">
-                        <Database className="h-2.5 w-2.5 text-slate-400 mt-0.5 shrink-0" />
-                        <span className="font-mono">{inp.name}</span>
-                        <span className="text-slate-500">=</span>
-                        <span className="font-mono font-bold text-slate-700">
-                          {inp.value}
-                          {inp.unit && <span className="text-slate-400 ml-0.5">{inp.unit}</span>}
-                        </span>
-                        {inp.source && (
-                          <span className="text-slate-400 text-[9px]">({inp.source})</span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="mt-1 text-[10px] text-slate-500">
+                    {step.inputs[0].value} {step.inputs[0].unit}
+                  </div>
                 )}
-                {step.note && (
-                  <p className="text-[10px] text-slate-500 italic mt-1">{step.note}</p>
-                )}
-              </li>
+              </div>
             ))}
-          </ol>
+          </div>
 
-          {freshness.sources_count > 0 && (
-            <div className="flex items-center gap-2 text-[10px] text-slate-500 border-t border-slate-100 pt-2">
-              <Calendar className="h-2.5 w-2.5" />
-              <span>
-                {language === 'vi'
-                  ? `${freshness.sources_count} nguon du lieu`
-                  : `${freshness.sources_count} data sources`}
-              </span>
-              {freshness.oldest && (
-                <span className={isStale ? 'text-amber-600 font-bold' : ''}>
-                  {isStale
-                    ? (language === 'vi' ? '. Du lieu cu (>7 ngay)' : '. Stale (>7d)')
-                    : `. ${freshness.oldest.split('T')[0]}`}
-                </span>
-              )}
-            </div>
-          )}
+          {/* Data freshness */}
+          <div className="flex items-center gap-2 text-[9px]">
+            {isStale ? (
+              <AlertCircle className="h-3 w-3 text-amber-500" />
+            ) : (
+              <div className="w-2 h-2 rounded-full bg-emerald-400" />
+            )}
+            <span className={isStale ? 'text-amber-600 font-medium' : 'text-slate-400'}>
+              {isStale
+                ? (language === 'vi' ? 'Dữ liệu cũ hơn 7 ngày' : 'Data older than 7 days')
+                : (language === 'vi' ? `${freshness.sources_count || steps.length} nguồn dữ liệu` : `${freshness.sources_count || steps.length} data sources`)}
+            </span>
+          </div>
         </div>
       )}
     </div>
   );
-}
-
-function formatResult(v) {
-  if (typeof v === 'boolean') return v ? 'Y' : 'N';
-  if (typeof v === 'number') {
-    return Number.isInteger(v) ? v.toString() : v.toFixed(2);
-  }
-  return String(v);
 }
 
 function isStaleData(oldestIso) {

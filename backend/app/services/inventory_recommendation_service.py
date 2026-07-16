@@ -13,7 +13,7 @@ from app.repositories.sap_repository import (
     InventoryLotRepository,
     CustomerBidRepository,
 )
-from app.services.ddp_engine_service import get_ddp_recommendations
+from app.services.ddp_engine_service import get_ddp_recommendations, calculate_financing_cost
 from app.services.forecasting.ensemble import get_ensemble_forecast
 
 logger = logging.getLogger(__name__)
@@ -29,6 +29,7 @@ def check_demand_surge_signal(db: Session, commodity: str) -> bool:
         db.query(MarketEvent)
         .filter(
             MarketEvent.event_date >= start_7d,
+            MarketEvent.event_date <= today,
         )
         .all()
     )
@@ -105,45 +106,100 @@ def _build_timing_recommendation(
         recommended_window_days = [best_start, min(best_start + window_size - 1, len(forecast_prices) - 1)]
         confidence = round(min(0.95, 0.55 + (len(forecast_prices) / 30.0) * 0.15 + (0.15 if market_context.get("best_market") else 0.0)), 2)
 
+        fin_cost_val = 0.0
+        active_lot = db.query(InventoryLot).filter(
+            InventoryLot.warehouse_id == warehouse.id,
+            InventoryLot.sku_id == sku.id,
+            InventoryLot.status == "active"
+        ).first()
+        if active_lot:
+            fin_cost_val = calculate_financing_cost(db, active_lot)
+
+        dio_str = f"{round(current_stock / (short_term_demand / 14.0), 1)} ngày" if short_term_demand > 0 else "vô hạn"
+
         if status == "REPLENISH":
             timing_action = "REPLENISH_NOW"
             rationale = (
-                f"Tồn kho {current_stock}T dưới ngưỡng an toàn {effective_safety_stock}T. "
-                f"Nhu cầu ngắn hạn ước {short_term_demand}T, nên cần bổ sung hàng sớm để tránh thiếu hàng."
+                f"Tồn kho ({current_stock}T) đang ở mức báo động dưới ngưỡng an toàn ({effective_safety_stock}T). "
+                f"Nhu cầu ngắn hạn mở thầu ước {short_term_demand}T, tương đương lượng hàng chỉ đủ dùng trong {dio_str}. "
+                f"Cần bổ sung gấp để tránh rủi ro đứt gãy chuỗi cung ứng khi thời gian giao hàng (Lead Time) trung bình là 14 ngày."
             )
         elif has_demand_surge:
+            # Phân tích chi tiết quyết định HOLD vs SELL
+            stock_vs_safety = current_stock - effective_safety_stock
+            stock_status = "dưới" if stock_vs_safety < 0 else ("bằng" if stock_vs_safety == 0 else "trên")
+
             if current_stock > effective_safety_stock:
-                timing_action = "SELL_NOW"
-                rationale = (
-                    f"Tín hiệu cầu tăng đang mạnh, tồn kho dư {current_stock - effective_safety_stock}T. "
-                    f"Cửa sổ khuyến nghị: ngày {recommended_window_days[0]} đến {recommended_window_days[1]}. "
-                    f"Nên xả hàng sớm để tận dụng biên lợi nhuận và phục vụ nhu cầu tăng đột biến."
-                )
-            else:
+                # Có surge + stock dư → GIỮ để chờ giá đạt đỉnh tối ưu
                 timing_action = "HOLD_NOW"
                 rationale = (
-                    f"Có tín hiệu cầu tăng, nên khuyến nghị giữ hàng trong {recommended_window_days[1]} ngày tới. "
-                    f"Cửa sổ tối ưu: ngày {recommended_window_days[0]} đến {recommended_window_days[1]}."
+                    f"## Phân tích quyết định HOLD\n\n"
+                    f"**Tín hiệu:** Phát hiện tin tức bullish cho {commodity.upper()} trong 7 ngày qua (cầu tăng đột biến).\n\n"
+                    f"**Tồn kho:** {current_stock}T, {'+' if stock_vs_safety > 0 else ''}{stock_vs_safety:.0f}T so với ngưỡng {effective_safety_stock}T.\n\n"
+                    f"**Quyết định:** Mặc dù tồn kho dư {stock_vs_safety:.0f}T so với mức an toàn, khuyến nghị **GIỮ HÀNG** "
+                    f"để chờ giá đạt đỉnh dự báo từ đà tăng của nhu cầu thị trường.\n\n"
+                    f"**Thời điểm bán:** Bán trong cửa sổ từ ngày {recommended_window_days[0]} đến ngày {recommended_window_days[1]} để tối ưu hoá giá trị."
+                )
+            else:
+                # Có surge + stock = hoặc dưới safety → GIỮ vì cần reserve
+                timing_action = "HOLD_NOW"
+                shortage_text = f"thiếu {abs(stock_vs_safety):.0f}T" if stock_vs_safety < 0 else "bằng đúng ngưỡng"
+                rationale = (
+                    f"## Phân tích quyết định HOLD\n\n"
+                    f"**Tín hiệu:** Phát hiện tin tức bullish cho {commodity.upper()} trong 7 ngày qua (cầu tăng đột biến).\n\n"
+                    f"**Tồn kho:** {current_stock}T, {shortage_text} so với ngưỡng an toàn {effective_safety_stock}T.\n\n"
+                    f"**Quyết định:** Giữ hàng vì:\n"
+                    f"1. Tồn kho {stock_status} ngưỡng an toàn - không đủ dư để xả mà vẫn giữ reserve.\n"
+                    f"2. Nhu cầu thầu mở ngắn hạn: {short_term_demand}T - cần giữ inventory để fulfill.\n"
+                    f"3. Xả hàng lúc này có thể gây thiếu hàng khi lead time nhập 14 ngày.\n\n"
+                    f"**Thời điểm bán:** Chờ đến ngày {recommended_window_days[1]} khi giá đạt đỉnh dự báo."
                 )
         else:
             direction = (market_context.get("forecast_direction") or "stable").lower()
+            change_pct_str = market_context.get("forecast_trend") or "0%"
+            try:
+                change_pct_val = float(str(change_pct_str).rstrip('%'))
+            except (ValueError, TypeError):
+                change_pct_val = 0.0
+            target_p = market_context.get("target_price") or 0.0
+            current_margin = float(market_context.get("margin") or 0.0)
+
+            # Phân tích độ mạnh tín hiệu để quyết định SELL vs HOLD
+            # SELL_NOW khi: margin đã ≥ 50 USD/tấn HOẶC tín hiệu tăng mạnh (>5%)
+            # HOLD khi: margin còn thấp VÀ tín hiệu tăng còn yếu
+            should_sell = current_margin >= 50.0 or change_pct_val > 5.0
+
             if direction == "down" and current_stock > effective_safety_stock:
                 timing_action = "SELL_NOW"
                 rationale = (
-                    f"Dự báo giá {commodity.upper()} giảm trong 30 ngày tới, trong khi tồn kho dư {current_stock - effective_safety_stock}T. "
-                    f"Nên xả hàng sớm để khóa biên lợi nhuận hiện tại."
+                    f"Dự báo xu hướng giá {commodity.upper()} sẽ giảm {change_pct_str} trong 30 ngày tới, trong khi tồn dư kho thực tế cao ({current_stock}T). "
+                    f"Khuyến nghị xả ngay {current_stock - effective_safety_stock}T sang thị trường đích để tránh rủi ro giảm giá trị hàng tồn và gánh chi phí tài chính khoảng {fin_cost_val:.2f} USD/tấn."
+                )
+            elif direction == "up" and should_sell:
+                # Tín hiệu đủ mạnh hoặc margin đã tốt → khuyến nghị BÁN
+                timing_action = "SELL_NOW"
+                signal_strength = "mạnh" if change_pct_val > 5.0 else "đạt ngưỡng"
+                rationale = (
+                    f"Dự báo xu hướng giá {commodity.upper()} tăng {change_pct_str} lên mức ${target_p:.1f}/tấn trong 30 ngày tới. "
+                    f"Tín hiệu {signal_strength} (mức tăng {change_pct_str}). "
+                    f"Biên lợi nhuận hiện tại {current_margin:.1f} USD/tấn {'đã đạt' if current_margin >= 50.0 else 'cao'}. "
+                    f"Khuyến nghị bán ngay để khóa biên lợi nhuận, tránh rủi ro thị trường điều chỉnh."
                 )
             elif direction == "up":
+                # Tín hiệu tăng còn yếu hoặc margin chưa tốt → HOLD để chờ thời điểm tốt hơn
                 timing_action = f"HOLD_{recommended_window_days[0]}_{recommended_window_days[1]}D"
                 rationale = (
-                    f"Dự báo giá {commodity.upper()} tăng, tồn kho đang ở mức {current_stock}T. "
-                    f"Cửa sổ tối ưu bán/xuất khẩu là ngày {recommended_window_days[0]} đến {recommended_window_days[1]}."
+                    f"Dự báo xu hướng giá {commodity.upper()} tăng {change_pct_str} lên ${target_p:.1f}/tấn, nhưng mức tăng chưa đủ mạnh để khóa lợi nhuận ngay. "
+                    f"Biên lợi nhuận hiện tại {current_margin:.1f} USD/tấn (cần ≥50 USD/tấn để khuyến nghị bán). "
+                    f"Khuyến nghị giữ hàng đến ngày {recommended_window_days[1]} để chờ giá đạt mức tối ưu hơn. "
+                    f"Cửa sổ thời gian được AI xác định dựa trên phân tích động lượng thị trường."
                 )
             else:
                 timing_action = f"HOLD_{recommended_window_days[0]}_{recommended_window_days[1]}D"
                 rationale = (
-                    f"Xu hướng giá trung tính, tồn kho ở mức {current_stock}T. "
-                    f"Cửa sổ tối ưu được tính từ dự báo 30 ngày là ngày {recommended_window_days[0]} đến {recommended_window_days[1]}."
+                    f"Xu hướng giá trung tính ({change_pct_str}), tồn kho hiện tại {current_stock}T (DIO: {dio_str}). "
+                    f"Biên lợi nhuận kỳ vọng {current_margin:.1f} USD/tấn. "
+                    f"Khuyến nghị theo dõi đến ngày {recommended_window_days[1]} để xác nhận xu hướng trước khi hành động."
                 )
     except Exception as exc:
         logger.debug("Timing recommendation failed for %s/%s: %s", warehouse.code, sku.sku_code, exc)
@@ -212,7 +268,7 @@ def _build_evidence_inventory(
     stock_met = current_stock >= effective_safety_stock
     stock_step = {
         "order": 1,
-        "label_vi": "So sanh ton kho thuc voi nguong an toan",
+        "label_vi": "So sánh tồn kho thực với ngưỡng an toàn",
         "label_en": "Compare actual stock vs safety threshold",
         "formula": "current_stock >= effective_safety_stock",
         "inputs": stock_inputs,
@@ -228,7 +284,7 @@ def _build_evidence_inventory(
     margin_met = expected_margin >= margin_threshold_value
     margin_step = {
         "order": 2,
-        "label_vi": "Bien ky vong so voi nguong toi thieu",
+        "label_vi": "Biên kỳ vọng so với ngưỡng tối thiểu",
         "label_en": "Expected margin vs minimum threshold",
         "formula": "expected_margin >= margin_threshold",
         "inputs": margin_inputs,
@@ -246,7 +302,7 @@ def _build_evidence_inventory(
     ]
     ai_step = {
         "order": 3,
-        "label_vi": "Tin hieu AI du bao 30 ngay",
+        "label_vi": "Tín hiệu AI dự báo 30 ngày",
         "label_en": "AI 30-day forecast signal",
         "formula": "direction in {up, down, flat}",
         "inputs": ai_inputs,
@@ -262,7 +318,7 @@ def _build_evidence_inventory(
     ]
     decision_step = {
         "order": 4,
-        "label_vi": "Quyet dinh cuoi + do tin cay",
+        "label_vi": "Quyết định cuối cùng + độ tin cậy",
         "label_en": "Final decision + confidence",
         "formula": "argmax(action_value)",
         "inputs": decision_inputs,
@@ -273,10 +329,10 @@ def _build_evidence_inventory(
     data_gaps = ["forecast_unavailable"] if target_price_d30 is None else []
 
     summary_vi = (
-        f"Ton kho {current_stock:.0f}T {'>=' if stock_met else '<'} nguong "
-        f"{effective_safety_stock:.0f}T; bien ky vong {expected_margin:.1f} USD/tan; "
-        f"xu huong 30d: {forecast_direction}; -> {timing_action} "
-        f"(do tin cay {int(confidence * 100)}%)."
+        f"Tồn kho {current_stock:.0f}T {'>=' if stock_met else '<'} ngưỡng "
+        f"{effective_safety_stock:.0f}T; biên kỳ vọng {expected_margin:.1f} USD/tấn; "
+        f"xu hướng 30d: {forecast_direction}; -> {timing_action} "
+        f"(độ tin cậy {int(confidence * 100)}%)."
     )
     summary_en = (
         f"Stock {current_stock:.0f}T {'>=' if stock_met else '<'} threshold "
@@ -341,6 +397,31 @@ def get_inventory_recommendations(
             )
             short_term_demand = len(open_bids) * 50.0
 
+            # Sprint 2 rebuild: tính monthly_avg_sell_through từ SalesOrder
+            monthly_avg_sell = 0.0
+            try:
+                from app.models.sap_schema import SalesOrder
+                from datetime import timedelta
+                three_months_ago = date.today() - timedelta(days=90)
+                orders_3m = (
+                    db.query(SalesOrder)
+                    .filter(
+                        SalesOrder.sku_id == sku.id,
+                        SalesOrder.order_date >= three_months_ago,
+                    )
+                    .all()
+                )
+                if orders_3m:
+                    total_qty = sum(float(o.quantity_tons) for o in orders_3m)
+                    monthly_avg_sell = total_qty / 3.0
+            except Exception as e:
+                logger.debug("monthly_avg_sell lookup failed: %s", e)
+
+            # Sprint 2 rebuild: REPLENISH signal nếu stock < monthly_avg_sell * 1.2
+            is_below_sales_capacity = (
+                monthly_avg_sell > 0 and current_stock < monthly_avg_sell * 1.2
+            )
+
             if current_stock == 0.0 and short_term_demand == 0.0:
                 continue
 
@@ -353,25 +434,53 @@ def get_inventory_recommendations(
 
             has_demand_surge = check_demand_surge_signal(db, sku.commodity)
 
+            # Sprint 2 rebuild: điều kiện REPLENISH mở rộng — stock < monthly_avg_sell * 1.2
+            below_sell_capacity = is_below_sales_capacity  # defined above
+
             status = "MONITOR"
             rec_action = "MONITOR"
             qty_sell = 0.0
             rec_market = None
             expected_margin = 0.0
-            reason = "Tồn kho ổn định, tiếp tục theo dõi biến động thị trường."
+
+            # Calculate metrics for reasoning
+            dio_val = round(current_stock / (short_term_demand / 14.0), 1) if short_term_demand > 0 else 999.0
+            dio_str = f"{dio_val} ngày" if dio_val < 999.0 else "vô hạn"
+            fin_cost_val = 0.0
+            if active_lots:
+                fin_cost_val = calculate_financing_cost(db, active_lots[0])
+
+            reason = f"Tồn kho ở mức ổn định {current_stock}T (ngưỡng an toàn {effective_safety_stock}T, DIO tương đương {dio_str}). Không phát hiện tín hiệu bất thường."
 
             if has_demand_surge or (current_stock > 0 and current_stock < short_term_demand):
                 status = "HOLD"
                 rec_action = "HOLD"
                 if has_demand_surge:
-                    reason = f"Có tín hiệu cầu tăng/sôi động cho sản phẩm {sku.commodity.upper()} từ tin tức thị trường trong 7 ngày qua. Khuyến nghị giữ hàng."
+                    reason = (
+                        f"Khuyến nghị GIỮ HÀNG (HOLD). AI phát hiện tín hiệu cầu tăng sôi động cho sản phẩm {sku.commodity.upper()} "
+                        f"từ tin tức thị trường trong 7 ngày qua. Giữ lại lượng hàng hiện tại ({current_stock}T) để tối ưu hoá giá trị đơn hàng tiếp theo."
+                    )
                 else:
-                    reason = f"Lượng tồn kho thực tế ({current_stock}T) ít hơn khả năng bán ngắn hạn (nhu cầu bidding {short_term_demand}T). Khuyến nghị giữ hàng để tối ưu hóa."
+                    reason = (
+                        f"Khuyến nghị GIỮ HÀNG (HOLD). Lượng tồn kho thực tế ({current_stock}T) đang thấp hơn khả năng bán ngắn hạn "
+                        f"(nhu cầu thầu mở là {short_term_demand}T). Việc xả kho lúc này sẽ gây rủi ro thiếu hàng cho các đơn thầu đang mở."
+                    )
 
-            elif current_stock < effective_safety_stock:
+            elif current_stock < effective_safety_stock or below_sell_capacity:
                 status = "REPLENISH"
                 rec_action = "REPLENISH"
-                reason = f"Tồn kho thực tế ({current_stock}T) thấp hơn ngưỡng an toàn hiệu dụng ({effective_safety_stock}T). Cần lên kế hoạch bổ sung hàng dự trữ."
+                depletion_days = round(current_stock / (short_term_demand / 14.0), 1) if short_term_demand > 0 else 0
+                depletion_msg = f", lượng hàng còn lại chỉ đủ dùng trong {depletion_days} ngày" if depletion_days > 0 else ""
+                sell_capacity_msg = ""
+                if below_sell_capacity and current_stock >= effective_safety_stock:
+                    sell_capacity_msg = (
+                        f" Tồn kho ({current_stock:.0f}T) thấp hơn ngưỡng khả năng bán ({monthly_avg_sell * 1.2:.0f}T = 1.2x monthly avg {monthly_avg_sell:.0f}T) "
+                        f"— cần nhập thêm để đáp ứng nhu cầu."
+                    )
+                reason = (
+                    f"Khuyến nghị NHẬP HÀNG (REPLENISH). Tồn kho thực tế ({current_stock}T) đã rơi xuống dưới ngưỡng an toàn ({effective_safety_stock}T)"
+                    f"{depletion_msg}.{sell_capacity_msg} Cần bổ sung để bù đắp Lead Time nhập hàng trung bình 14 ngày."
+                )
 
             elif current_stock > effective_safety_stock:
                 status = "SELL"
@@ -391,9 +500,13 @@ def get_inventory_recommendations(
                 if best_market:
                     rec_market = best_market
                     expected_margin = max_margin
-                    reason = f"Tồn kho thực tế ({current_stock}T) vượt ngưỡng an toàn hiệu dụng ({effective_safety_stock}T). Khuyến nghị xả bớt {qty_sell}T sang thị trường {best_market} để tối ưu hóa biên lợi nhuận khả thi (biên dự kiến: {max_margin} USD/tấn)."
+                    reason = (
+                        f"Khuyến nghị BÁN/XUẤT KHẨU (SELL) lượng tồn dư {qty_sell}T sang thị trường {best_market}. "
+                        f"Hành động này giúp tối ưu hóa biên lợi nhuận ròng dự kiến ở mức {max_margin} USD/tấn, đồng thời "
+                        f"giải phóng chi phí ứ đọng dòng vốn (chi phí tài chính đang đọng khoảng {fin_cost_val:.2f} USD/tấn)."
+                    )
                 else:
-                    reason = f"Tồn kho thực tế ({current_stock}T) vượt ngưỡng an toàn hiệu dụng ({effective_safety_stock}T). Đang tìm kiếm thị trường phù hợp."
+                    reason = f"Tồn kho thực tế ({current_stock}T) vượt ngưỡng an toàn hiệu dụng ({effective_safety_stock}T). Đang tìm kiếm đối tác nhập khẩu có biên lợi nhuận tốt."
 
             timing = _build_timing_recommendation(
                 db=db,
@@ -408,6 +521,34 @@ def get_inventory_recommendations(
 
             # Build evidence bundle
             evidence_ctx = timing.pop("evidence_context", {})
+
+            # Đồng bộ hóa status, rec_action và lý do khuyến nghị theo timing_action của AI
+            t_action = timing.get("timing_action")
+            if t_action == "SELL_NOW":
+                status = "SELL"
+                rec_action = "SELL"
+            elif t_action == "REPLENISH_NOW":
+                status = "REPLENISH"
+                rec_action = "REPLENISH"
+            elif t_action.startswith("HOLD_") or t_action == "HOLD_NOW":
+                status = "HOLD"
+                rec_action = "HOLD"
+                if "BÁN" in reason or "ổn định" in reason:
+                    change_pct_str = evidence_ctx.get("forecast_trend") or "0%"
+                    target_p = evidence_ctx.get("target_price_d30") or 0.0
+                    window = timing.get("recommended_window_days", [0, 14])
+                    if target_p > 0:
+                        reason = (
+                            f"Khuyến nghị GIỮ HÀNG (HOLD). Dự báo giá {sku.commodity.upper()} sẽ tăng {change_pct_str} "
+                            f"lên ${target_p:.1f}/tấn. Giữ tồn kho dư {qty_sell:.0f}T đến ngày {window[1]} để tối ưu hóa biên lợi nhuận ròng."
+                        )
+                    else:
+                        reason = (
+                            f"Khuyến nghị GIỮ HÀNG (HOLD). Xu hướng thị trường chưa rõ ràng, khuyến nghị giữ hàng ngắn hạn để theo dõi thêm."
+                        )
+            elif t_action == "MONITOR":
+                status = "MONITOR"
+                rec_action = "MONITOR"
             evidence = _build_evidence_inventory(
                 db=db, sku=sku, warehouse=wh,
                 current_stock=current_stock,
@@ -433,6 +574,7 @@ def get_inventory_recommendations(
                 "safety_stock": effective_safety_stock,
                 "statistical_safety_stock": statistical_safety_stock,
                 "short_term_demand": short_term_demand,
+                "monthly_avg_sell_through": round(monthly_avg_sell, 2),
                 "has_demand_surge_signal": has_demand_surge,
                 "status": status,
                 "recommendation": {

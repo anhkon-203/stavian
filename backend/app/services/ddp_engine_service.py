@@ -181,6 +181,7 @@ def get_ddp_recommendations(
     lot_repo = InventoryLotRepository(db)
     sku_repo = SkuRepository(db)
     wh_repo = WarehouseRepository(db)
+    route_repo = FreightRouteRepository(db)
 
     query = db.query(InventoryLot).filter(InventoryLot.status == "active")
     if warehouse_code:
@@ -193,7 +194,12 @@ def get_ddp_recommendations(
             query = query.filter(InventoryLot.sku_id == sku.id)
 
     lots = query.all()
-    countries = ["Philippines", "Indonesia", "Thailand", "Bangladesh", "China"]
+
+    # Sprint 2 rebuild: lấy danh sách destination từ FreightRoute (DB), không hardcode.
+    active_routes = route_repo.list_active()
+    countries = sorted({r.destination_country for r in active_routes})
+    if not countries:
+        countries = ["Philippines", "Indonesia", "Thailand", "Bangladesh", "China"]  # fallback legacy
     results = []
 
     # Local cache for forecasts to avoid duplicate slow computations for the same commodity

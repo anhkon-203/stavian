@@ -26,10 +26,11 @@ from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
 from app.core.config import settings
-from app.api import data, document, forecast, chat, alerts, sap, freight, ddp, hot_market, inventory, arbitrage, financing_cost
+from app.api import data, document, forecast, chat, alerts, sap, freight, ddp, hot_market, inventory, arbitrage, financing_cost, data_lake, intelligence, v1
 from app.core.database import engine, Base, SessionLocal
 from app.models.schema import PriceData, MarketEvent, Document, PriceAlert, AlertEvent
-from app.models import sap_schema, freight_schema, tariff_schema  # noqa: F401 - register SAP, Freight, and Tariff mock tables with Base.metadata
+from app.models import sap_schema, freight_schema, tariff_schema, platt_schema  # noqa: F401 - register SAP, Freight, Tariff, Platt, and PriceUnified tables with Base.metadata
+from app.models import price_unified  # noqa: F401
 
 # Ensure database tables are created
 Base.metadata.create_all(bind=engine)
@@ -83,12 +84,22 @@ async def job_check_price_alerts():
     import asyncio
     try:
         from app.api.alerts import check_alerts
-        # Run sync alert check in a thread pool to avoid blocking the event loop
-        result = await asyncio.to_thread(check_alerts)
-        if result.get("triggered", 0) > 0:
-            logger.info(f"[Scheduler] Price alerts auto-check completed: {result['triggered']} alerts triggered")
-        else:
-            logger.info("[Scheduler] Price alerts auto-check completed: no new alerts triggered")
+        from app.services.alert_service import run_all_alerts
+        from app.core.database import SessionLocal
+        db = SessionLocal()
+        try:
+            # Legacy alert check
+            result = await asyncio.to_thread(check_alerts)
+            if result.get("triggered", 0) > 0:
+                logger.info(f"[Scheduler] Price alerts auto-check completed: {result['triggered']} alerts triggered")
+            else:
+                logger.info("[Scheduler] Price alerts auto-check completed: no new alerts triggered")
+            # Sprint 2 rebuild: full alert service (price_unified, freight, events)
+            alert_result = await asyncio.to_thread(run_all_alerts, db)
+            if alert_result["total_triggered"] > 0:
+                logger.info(f"[Scheduler] AlertService triggered: {alert_result}")
+        finally:
+            db.close()
     except Exception as e:
         logger.error(f"[Scheduler] Price alerts auto-check failed: {e}")
 
@@ -142,6 +153,52 @@ async def job_daily_accuracy_update():
         db.close()
 
 
+async def job_intelligence_signal_ingestion():
+    """Background job: ingest signals from RSS/API sources every 15 minutes."""
+    import asyncio
+    try:
+        from app.services.intelligence.signal_fetcher import run_signal_ingestion
+        result = await asyncio.to_thread(run_signal_ingestion)
+        if result.get("saved", 0) > 0:
+            logger.info(f"[IntelligenceJob] Signal ingestion completed: {result}")
+    except Exception as e:
+        logger.error(f"[IntelligenceJob] Signal ingestion failed: {e}")
+
+
+async def job_intelligence_correlation():
+    """Background job: run correlation engine every 30 minutes."""
+    import asyncio
+    try:
+        from app.services.intelligence.correlation_engine import run_correlation_pipeline
+        result = await asyncio.to_thread(run_correlation_pipeline)
+        if result.get("events_created", 0) > 0:
+            logger.info(f"[IntelligenceJob] Correlation pipeline completed: {result}")
+    except Exception as e:
+        logger.error(f"[IntelligenceJob] Correlation pipeline failed: {e}")
+
+
+async def job_intelligence_hotspot_update():
+    """Background job: update hotspot status every hour."""
+    import asyncio
+    try:
+        from app.services.intelligence.hotspot_tracker import run_hotspot_update
+        result = await asyncio.to_thread(run_hotspot_update)
+        logger.info(f"[IntelligenceJob] Hotspot update completed: {result}")
+    except Exception as e:
+        logger.error(f"[IntelligenceJob] Hotspot update failed: {e}")
+
+
+async def job_intelligence_brief():
+    """Daily job: generate market brief at 7:30 VNT."""
+    import asyncio
+    try:
+        from app.services.intelligence.brief_generator import generate_daily_brief
+        result = await asyncio.to_thread(generate_daily_brief)
+        logger.info(f"[IntelligenceJob] Daily brief generated: {result}")
+    except Exception as e:
+        logger.error(f"[IntelligenceJob] Daily brief generation failed: {e}")
+
+
 # ---------------------------------------------------------------------------
 # App lifespan (startup / shutdown)
 # ---------------------------------------------------------------------------
@@ -187,8 +244,37 @@ async def lifespan(app: FastAPI):
         replace_existing=True,
         name="Daily Accuracy Self-Improvement (8:00 VNT)",
     )
+    # Intelligence Platform v2 jobs
+    scheduler.add_job(
+        job_intelligence_signal_ingestion,
+        IntervalTrigger(minutes=15),
+        id="intelligence_signal_ingestion",
+        replace_existing=True,
+        name="Intelligence Signal Ingestion (Every 15 min)",
+    )
+    scheduler.add_job(
+        job_intelligence_correlation,
+        IntervalTrigger(minutes=30),
+        id="intelligence_correlation",
+        replace_existing=True,
+        name="Intelligence Correlation Engine (Every 30 min)",
+    )
+    scheduler.add_job(
+        job_intelligence_hotspot_update,
+        IntervalTrigger(hours=1),
+        id="intelligence_hotspot_update",
+        replace_existing=True,
+        name="Intelligence Hotspot Update (Every Hour)",
+    )
+    scheduler.add_job(
+        job_intelligence_brief,
+        CronTrigger(hour=7, minute=30, timezone="Asia/Ho_Chi_Minh"),
+        id="intelligence_daily_brief",
+        replace_existing=True,
+        name="Intelligence Daily Brief (7:30 VNT)",
+    )
     scheduler.start()
-    logger.info("[Scheduler] APScheduler started. Daily sync, RSS crawl, real-time market sync, and auto alert check registered.")
+    logger.info("[Scheduler] APScheduler started with Intelligence Platform v2 jobs.")
 
     # 2. Startup qualitative and quantitative orchestration in background
     async def run_startup_jobs():
@@ -266,6 +352,9 @@ app.include_router(hot_market.router, prefix="/api/hot-market", tags=["Hot Marke
 app.include_router(inventory.router, prefix="/api/inventory", tags=["Inventory Recommendation"])
 app.include_router(arbitrage.router, prefix="/api/arbitrage", tags=["Arbitrage Engine"])
 app.include_router(financing_cost.router, prefix="/api/financing-cost", tags=["Financing Cost"])
+app.include_router(data_lake.router, prefix="/api/data-lake", tags=["Data Lake"])
+app.include_router(intelligence.router, prefix="/api/intelligence", tags=["Intelligence Platform v2"])
+app.include_router(v1.router, prefix="/api/v1", tags=["Stavian Intelligence Platform v3 (PP Resin Focus)"])
 
 
 @app.get("/")

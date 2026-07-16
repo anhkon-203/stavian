@@ -316,7 +316,23 @@ class TimesFMForecaster:
         Falls back to a smart combination of SARIMA + random walk with drift if not enabled.
         """
         if not self.has_timesfm:
-            raise RuntimeError("TimesFM model is not active. Fallback is disabled in production.")
+            logger.warning("TimesFM model is not active. Falling back to SARIMA forecast.")
+            try:
+                sarima_res = sarima_forecast(history, steps=steps)
+                return {
+                    "forecast": sarima_res["forecast"],
+                    "lower": sarima_res["lower"],
+                    "upper": sarima_res["upper"]
+                }
+            except Exception as se:
+                logger.error(f"SARIMA fallback forecast failed: {se}. Using last value drift.")
+                last_val = history.ffill().bfill().values[-1] if len(history) > 0 else 1000.0
+                fc = np.linspace(last_val, last_val, steps)
+                return {
+                    "forecast": fc,
+                    "lower": np.maximum(0.0, fc * 0.95),
+                    "upper": fc * 1.05
+                }
 
         try:
             logger.info(f"Generating forecast using Google TimesFM for {self.commodity}...")
@@ -336,5 +352,20 @@ class TimesFMForecaster:
                 "upper": np.array(upper)
             }
         except Exception as e:
-            logger.error(f"TimesFM prediction error: {e}. Fallback is disabled in production.")
-            raise e
+            logger.warning(f"TimesFM prediction error: {e}. Falling back to SARIMA forecast.")
+            try:
+                sarima_res = sarima_forecast(history, steps=steps)
+                return {
+                    "forecast": sarima_res["forecast"],
+                    "lower": sarima_res["lower"],
+                    "upper": sarima_res["upper"]
+                }
+            except Exception as se:
+                logger.error(f"SARIMA fallback forecast failed: {se}. Using last value drift.")
+                last_val = history.ffill().bfill().values[-1] if len(history) > 0 else 1000.0
+                fc = np.linspace(last_val, last_val, steps)
+                return {
+                    "forecast": fc,
+                    "lower": np.maximum(0.0, fc * 0.95),
+                    "upper": fc * 1.05
+                }

@@ -1,0 +1,275 @@
+- generic [ref=e3]:
+  - generic [ref=e4]:
+    - banner [ref=e5]:
+      - generic [ref=e12]:
+        - generic [ref=e13]:
+          - text: Stavian
+          - generic [ref=e14]: Predictor
+        - generic [ref=e15]: Dự Báo Thị Trường AI
+      - generic [ref=e16]:
+        - navigation "Main navigation" [ref=e17]:
+          - button "Dự báo giá" [ref=e18]
+          - button "Dự báo thị trường" [ref=e22]
+          - button "Nhập liệu" [ref=e27]
+        - button "Cảnh báo" [ref=e34] [cursor=pointer]
+        - button "Toggle Language" [ref=e38]:
+          - generic [ref=e39]: 🇻🇳
+          - generic [ref=e40]: VI
+    - main [ref=e41]:
+      - generic [ref=e42]:
+        - generic [ref=e44]:
+          - generic [ref=e45]:
+            - generic [ref=e46]: Live System Polling Active
+            - heading "Trung Tâm Dự Báo Thị Trường" [level=1] [ref=e49]
+            - paragraph [ref=e50]: Tổng hợp khuyến nghị DDP, chỉ số thị trường hot, kiến nghị tồn kho, cước biển và sự kiện thị trường theo dữ liệu realtime.
+          - generic [ref=e51]: "Chu kỳ cập nhật: 5 phút"
+        - generic [ref=e54]:
+          - button "DDP" [ref=e1740]
+          - button "Arbitrage" [ref=e1743]
+          - button "Thị Trường Hot" [ref=e1747]
+          - button "Tồn Kho" [ref=e1750]
+          - button "Cước Biển" [ref=e1754]
+          - button "Tin Tức & Báo Cáo" [ref=e1759]
+          - button "Trợ Lý AI" [ref=e1763]
+        - generic [ref=e1767]:
+          - generic [ref=e1768]:
+            - generic [ref=e1769]:
+              - heading "Cấu hình trọng số" [level=3] [ref=e1770]
+              - paragraph [ref=e1772]: Hiệu chuẩn tiêu chí chấm điểm composite. Bảng điểm cập nhật lại sau 400ms.
+            - generic [ref=e1773]:
+              - text: Hạt nhựa phân tích
+              - combobox [ref=e1774]:
+                - option "PP Resin" [selected]
+                - option "PE Resin"
+                - option "PVC Resin"
+            - generic [ref=e1775]:
+              - generic [ref=e1776]:
+                - generic [ref=e1777]:
+                  - generic [ref=e1778]: Biên lợi nhuận
+                  - generic [ref=e1779]: 30%
+                - slider [ref=e1780] [cursor=pointer]: "0.3"
+              - generic [ref=e1781]:
+                - generic [ref=e1782]:
+                  - generic [ref=e1783]: Biến động cước
+                  - generic [ref=e1784]: 15%
+                - slider [ref=e1785] [cursor=pointer]: "0.15"
+              - generic [ref=e1786]:
+                - generic [ref=e1787]:
+                  - generic [ref=e1788]: Cầu đột biến
+                  - generic [ref=e1789]: 20%
+                - slider [ref=e1790] [cursor=pointer]: "0.2"
+              - generic [ref=e1791]:
+                - generic [ref=e1792]:
+                  - generic [ref=e1793]: Cost NSX
+                  - generic [ref=e1794]: 15%
+                - slider [ref=e1795] [cursor=pointer]: "0.15"
+              - generic [ref=e1796]:
+                - generic [ref=e1797]:
+                  - generic [ref=e1798]: Spread giá
+                  - generic [ref=e1799]: 20%
+                - slider [ref=e1800] [cursor=pointer]: "0.2"
+            - generic [ref=e1801]:
+              - generic [ref=e1802]: "Tổng tỷ trọng:"
+              - generic [ref=e1803]: 100%
+            - button "Reset trọng số" [ref=e1804]
+            - generic [ref=e1805]:
+              - heading "Nguồn dữ liệu" [level=4] [ref=e1809]
+              - paragraph [ref=e1810]: Điểm composite được tính trên 5 thành phần có trọng số. Mỗi thành phần được đo từ nguồn dữ liệu thực tế, được MinMaxScaler chuẩn hoá về khoảng [40, 95] để so sánh công bằng giữa các thị trường.
+              - list [ref=e1811]:
+                - listitem [ref=e1812]: "Margin: Trung bình biên kỳ vọng từ khuyến nghị DDP."
+                - listitem [ref=e1813]: "Volatility: Độ lệch chuẩn cước tàu 30d (USD/FEU)."
+                - listitem [ref=e1814]: "Demand: Số sự kiện Bullish 7 ngày qua chứa từ khoá cầu."
+                - listitem [ref=e1815]: "Producer Cost: Δ% giá Brent 30d → chi phí NSX tác động giá."
+                - listitem [ref=e1816]: "Spread: Target − FOB nội bộ (USD/tấn)."
+              - generic [ref=e1817]:
+                - generic [ref=e1818]: TimesFM + XGBoost + LightGBM (Dự báo AI)
+                - link "Drewry WCI — Freight proxy" [ref=e1822] [cursor=pointer]:
+                  - /url: https://www.drewry.co.uk/supply-chain-advisors/supply-chain-expertise/world-container-index-assessed-by-drewry
+                - link "EIA Brent Crude" [ref=e1827] [cursor=pointer]:
+                  - /url: https://www.eia.gov/dnav/pet/hist/RBRTED.htm
+                - link "DCE PP Futures (China)" [ref=e1832] [cursor=pointer]:
+                  - /url: https://finance.sina.com.cn/futures/quotes/PP0.shtml
+          - generic [ref=e1837]:
+            - generic [ref=e1838]:
+              - heading "Bảng phân tích điểm số thị trường hot" [level=3] [ref=e1839]
+              - generic [ref=e1842]: "Trọng số hiện dùng: M30·V15·D20·P15·S20"
+            - generic [ref=e1843]:
+              - generic [ref=e1844]: "Xung lượng (14d RSI):"
+              - generic [ref=e1848]:
+                - generic [ref=e1849]: "66.35"
+                - generic [ref=e1850]: MODERATE BULLISH
+              - generic [ref=e1851]: Tính bằng ta.momentum.rsi(14) trên chuỗi giá 90 ngày.
+            - generic [ref=e1852]:
+              - 'button "#1 Thailand Thành viên ASEAN • Phân vị: 58.3% • Δ30d +0% Biên lợi nhuận 100 Biến động cước 50 Cầu đột biến 0 Cost NSX 0 Spread giá 100 Composite 95" [ref=e1854]':
+                - generic [ref=e1855]:
+                  - generic [ref=e1856]: "#1"
+                  - generic [ref=e1857]:
+                    - heading "Thailand" [level=4] [ref=e1858]
+                    - generic [ref=e1862]:
+                      - generic [ref=e1863]: Thành viên ASEAN
+                      - generic [ref=e1864]: •
+                      - generic [ref=e1865]: "Phân vị: 58.3%"
+                      - generic [ref=e1866]: •
+                      - generic [ref=e1867]: Δ30d +0%
+                - generic [ref=e1868]:
+                  - generic [ref=e1870]:
+                    - generic [ref=e1871]: Biên lợi nhuận
+                    - generic [ref=e1872]: "100"
+                  - generic [ref=e1876]:
+                    - generic [ref=e1877]: Biến động cước
+                    - generic [ref=e1878]: "50"
+                  - generic [ref=e1882]:
+                    - generic [ref=e1883]: Cầu đột biến
+                    - generic [ref=e1884]: "0"
+                  - generic [ref=e1887]:
+                    - generic [ref=e1888]: Cost NSX
+                    - generic [ref=e1889]: "0"
+                  - generic [ref=e1892]:
+                    - generic [ref=e1893]: Spread giá
+                    - generic [ref=e1894]: "100"
+                - generic [ref=e1898]:
+                  - generic [ref=e1899]: Composite
+                  - text: "95"
+              - 'button "#2 Bangladesh Thị trường xuất khẩu • Phân vị: 58.3% • Δ30d +0% Biên lợi nhuận 100 Biến động cước 50 Cầu đột biến 0 Cost NSX 0 Spread giá 100 Composite 95" [ref=e1903]':
+                - generic [ref=e1904]:
+                  - generic [ref=e1905]: "#2"
+                  - generic [ref=e1906]:
+                    - heading "Bangladesh" [level=4] [ref=e1907]
+                    - generic [ref=e1911]:
+                      - generic [ref=e1912]: Thị trường xuất khẩu
+                      - generic [ref=e1913]: •
+                      - generic [ref=e1914]: "Phân vị: 58.3%"
+                      - generic [ref=e1915]: •
+                      - generic [ref=e1916]: Δ30d +0%
+                - generic [ref=e1917]:
+                  - generic [ref=e1919]:
+                    - generic [ref=e1920]: Biên lợi nhuận
+                    - generic [ref=e1921]: "100"
+                  - generic [ref=e1925]:
+                    - generic [ref=e1926]: Biến động cước
+                    - generic [ref=e1927]: "50"
+                  - generic [ref=e1931]:
+                    - generic [ref=e1932]: Cầu đột biến
+                    - generic [ref=e1933]: "0"
+                  - generic [ref=e1936]:
+                    - generic [ref=e1937]: Cost NSX
+                    - generic [ref=e1938]: "0"
+                  - generic [ref=e1941]:
+                    - generic [ref=e1942]: Spread giá
+                    - generic [ref=e1943]: "100"
+                - generic [ref=e1947]:
+                  - generic [ref=e1948]: Composite
+                  - text: "95"
+              - 'button "#3 China Thị trường xuất khẩu • Phân vị: 58.3% • Δ30d +0% Biên lợi nhuận 100 Biến động cước 50 Cầu đột biến 0 Cost NSX 0 Spread giá 100 Composite 95" [ref=e1952]':
+                - generic [ref=e1953]:
+                  - generic [ref=e1954]: "#3"
+                  - generic [ref=e1955]:
+                    - heading "China" [level=4] [ref=e1956]
+                    - generic [ref=e1960]:
+                      - generic [ref=e1961]: Thị trường xuất khẩu
+                      - generic [ref=e1962]: •
+                      - generic [ref=e1963]: "Phân vị: 58.3%"
+                      - generic [ref=e1964]: •
+                      - generic [ref=e1965]: Δ30d +0%
+                - generic [ref=e1966]:
+                  - generic [ref=e1968]:
+                    - generic [ref=e1969]: Biên lợi nhuận
+                    - generic [ref=e1970]: "100"
+                  - generic [ref=e1974]:
+                    - generic [ref=e1975]: Biến động cước
+                    - generic [ref=e1976]: "50"
+                  - generic [ref=e1980]:
+                    - generic [ref=e1981]: Cầu đột biến
+                    - generic [ref=e1982]: "0"
+                  - generic [ref=e1985]:
+                    - generic [ref=e1986]: Cost NSX
+                    - generic [ref=e1987]: "0"
+                  - generic [ref=e1990]:
+                    - generic [ref=e1991]: Spread giá
+                    - generic [ref=e1992]: "100"
+                - generic [ref=e1996]:
+                  - generic [ref=e1997]: Composite
+                  - text: "95"
+              - 'button "#4 Philippines Thành viên ASEAN • Phân vị: 1% • Δ30d +0% Biên lợi nhuận 15 Biến động cước 50 Cầu đột biến 0 Cost NSX 0 Spread giá 61 Composite 49.61" [ref=e2001]':
+                - generic [ref=e2002]:
+                  - generic [ref=e2003]: "#4"
+                  - generic [ref=e2004]:
+                    - heading "Philippines" [level=4] [ref=e2005]
+                    - generic [ref=e2009]:
+                      - generic [ref=e2010]: Thành viên ASEAN
+                      - generic [ref=e2011]: •
+                      - generic [ref=e2012]: "Phân vị: 1%"
+                      - generic [ref=e2013]: •
+                      - generic [ref=e2014]: Δ30d +0%
+                - generic [ref=e2015]:
+                  - generic [ref=e2017]:
+                    - generic [ref=e2018]: Biên lợi nhuận
+                    - generic [ref=e2019]: "15"
+                  - generic [ref=e2023]:
+                    - generic [ref=e2024]: Biến động cước
+                    - generic [ref=e2025]: "50"
+                  - generic [ref=e2029]:
+                    - generic [ref=e2030]: Cầu đột biến
+                    - generic [ref=e2031]: "0"
+                  - generic [ref=e2034]:
+                    - generic [ref=e2035]: Cost NSX
+                    - generic [ref=e2036]: "0"
+                  - generic [ref=e2039]:
+                    - generic [ref=e2040]: Spread giá
+                    - generic [ref=e2041]: "61"
+                - generic [ref=e2045]:
+                  - generic [ref=e2046]: Composite
+                  - text: "49.61"
+              - 'button "#5 Indonesia Thành viên ASEAN • Phân vị: 1% • Δ30d +0% Biên lợi nhuận 0 Biến động cước 50 Cầu đột biến 0 Cost NSX 0 Spread giá 49 Composite 40" [ref=e2050]':
+                - generic [ref=e2051]:
+                  - generic [ref=e2052]: "#5"
+                  - generic [ref=e2053]:
+                    - heading "Indonesia" [level=4] [ref=e2054]
+                    - generic [ref=e2058]:
+                      - generic [ref=e2059]: Thành viên ASEAN
+                      - generic [ref=e2060]: •
+                      - generic [ref=e2061]: "Phân vị: 1%"
+                      - generic [ref=e2062]: •
+                      - generic [ref=e2063]: Δ30d +0%
+                - generic [ref=e2064]:
+                  - generic [ref=e2066]:
+                    - generic [ref=e2067]: Biên lợi nhuận
+                    - generic [ref=e2068]: "0"
+                  - generic [ref=e2071]:
+                    - generic [ref=e2072]: Biến động cước
+                    - generic [ref=e2073]: "50"
+                  - generic [ref=e2077]:
+                    - generic [ref=e2078]: Cầu đột biến
+                    - generic [ref=e2079]: "0"
+                  - generic [ref=e2082]:
+                    - generic [ref=e2083]: Cost NSX
+                    - generic [ref=e2084]: "0"
+                  - generic [ref=e2087]:
+                    - generic [ref=e2088]: Spread giá
+                    - generic [ref=e2089]: "49"
+                - generic [ref=e2093]:
+                  - generic [ref=e2094]: Composite
+                  - text: "40"
+            - paragraph [ref=e2097]: Mỗi dòng trên có thể bấm để xem căn cứ định lượng của từng điểm thành phần.
+  - button "Open AI Assistant" [ref=e98]
+  - generic [ref=e105]:
+    - generic [ref=e106]:
+      - generic [ref=e121]:
+        - heading [level=3] [ref=e122]:
+          - text: Trợ Lý Stavian AI
+          - generic [ref=e123]: Có ngữ cảnh
+        - paragraph [ref=e127]: Trực tuyến & sẵn sàng hỗ trợ
+      - generic [ref=e128]:
+        - button "Xóa Lịch Sử Trò Chuyện" [ref=e129]
+        - button [ref=e133]
+    - generic [ref=e137]:
+      - combobox [ref=e138]:
+        - option "Tổng quan" [selected]
+        - option "PP"
+        - option "PE"
+        - option "PVC"
+      - button "Ngữ cảnh" [ref=e139]
+    - generic [ref=e140]: 11:15 PM
+    - generic [ref=e150]:
+      - textbox "Hỏi theo ngữ cảnh thị trường..." [ref=e151]
+      - button [disabled] [ref=e152]

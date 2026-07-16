@@ -40,10 +40,7 @@ const ActualHighchartsReact = (typeof HighchartsReact === 'object' && Highcharts
 // Tab configuration
 // ─────────────────────────────────────────────
 const TABS = [
-  { key: 'overview', labelVi: 'Tổng quan', labelEn: 'Overview' },
-  { key: 'pp',       labelVi: 'Nhựa PP',   labelEn: 'PP Resin' },
-  { key: 'pe',       labelVi: 'Nhựa PE',   labelEn: 'PE Resin' },
-  { key: 'pvc',      labelVi: 'PVC',       labelEn: 'PVC' },
+  { key: 'pp',       labelVi: 'Nhựa PP (Polypropylene)',   labelEn: 'PP Resin' },
 ];
 
 // ─────────────────────────────────────────────
@@ -59,8 +56,8 @@ const TRANSLATIONS = {
     ai_signal: 'Tín Hiệu AI',
     signal_Bullish: 'Tăng Giá',
     signal_Bearish: 'Giảm Giá',
-    signal_Neutral: 'Trung Lập',
-    signal_desc: 'Tính từ động lượng chuỗi thời gian.',
+    signal_Neutral: 'Đi ngang',
+    signal_desc: 'Dự báo xu hướng 30 ngày tới dựa trên mô hình AI TimesFM kết hợp phân tích động lượng.',
     macro_benchmarks: 'Chỉ Số Vĩ Mô',
     brent_crude: 'Dầu thô Brent',
     freight_index: 'Cước vận tải',
@@ -89,7 +86,7 @@ const TRANSLATIONS = {
     signal_Bullish: 'Bullish',
     signal_Bearish: 'Bearish',
     signal_Neutral: 'Neutral',
-    signal_desc: 'Calculated from time-series momentum.',
+    signal_desc: '30-day price trend forecast based on TimesFM AI model and time-series momentum.',
     macro_benchmarks: 'Macro Benchmarks',
     brent_crude: 'Brent Crude',
     freight_index: 'Freight Index',
@@ -346,8 +343,8 @@ function buildChartOption(historicalData, forecastData, commodity, t) {
 export default function Dashboard({ theme, language = 'vi' }) {
   const t = TRANSLATIONS[language] || TRANSLATIONS.vi;
 
-  const [activeTab, setActiveTab]   = useState('overview');
-  const commodity = activeTab !== 'overview' ? activeTab : 'pp'; // commodity used for data fetch
+  const [activeTab, setActiveTab]   = useState('pp');
+  const commodity = 'pp'; // commodity used for data fetch
 
   // Overview data (prices summary for all 3 commodities)
   const [overviewData, setOverviewData] = useState(null);
@@ -595,15 +592,29 @@ export default function Dashboard({ theme, language = 'vi' }) {
               <div className="mt-4">
                 {dataLoading ? <StatCardSkeleton /> : (
                   <>
-                    <div className={`text-3xl font-extrabold font-display tracking-tight ${
+                    <div className={`text-3xl font-extrabold font-display tracking-tight flex items-baseline gap-2 ${
                       stats?.signalRaw === 'Bullish' ? 'text-emerald-500' : stats?.signalRaw === 'Bearish' ? 'text-rose-500' : 'text-amber-500'
                     }`}>
-                      {t[`signal_${stats?.signalRaw}`] || stats?.signalRaw}
+                      <span>{t[`signal_${stats?.signalRaw}`] || stats?.signalRaw}</span>
+                      {stats?.forecastChangePct != null && (
+                        <span className="text-lg font-bold">
+                          ({stats.forecastChangePct >= 0 ? '+' : ''}{stats.forecastChangePct.toFixed(2)}%)
+                        </span>
+                      )}
                     </div>
-                    <p className="text-gray-500 text-xs mt-2.5 flex items-center gap-1">
-                      <Info className="h-3.5 w-3.5 shrink-0 text-gray-400" />
-                      {t.signal_desc}
-                    </p>
+                    <div className="text-gray-500 text-xs mt-2.5 space-y-1.5">
+                      <p className="flex items-start gap-1">
+                        <Info className="h-3.5 w-3.5 shrink-0 text-gray-400 mt-0.5" />
+                        <span>{t.signal_desc}</span>
+                      </p>
+                      {stats?.forecastChangePct != null && stats?.targetPrice != null && (
+                        <p className="pl-4.5 text-[11px] text-gray-400 font-medium">
+                          {language === 'vi'
+                            ? `Giá hiện tại: $${stats.currentPrice?.toFixed(2)} → Dự báo 30d: $${stats.targetPrice?.toFixed(2)}/tấn.`
+                            : `Current spot: $${stats.currentPrice?.toFixed(2)} → 30d target: $${stats.targetPrice?.toFixed(2)}/ton.`}
+                        </p>
+                      )}
+                    </div>
                   </>
                 )}
               </div>

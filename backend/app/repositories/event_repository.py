@@ -28,9 +28,11 @@ class EventRepository(BaseRepository[MarketEvent]):
     def get_recent(self, days: int = 45) -> List[MarketEvent]:
         """Return all events within the last N days, sorted descending by date."""
         cutoff = date.today() - timedelta(days=days)
+        today = date.today()
         return (
             self.db.query(MarketEvent)
             .filter(MarketEvent.event_date >= cutoff)
+            .filter(MarketEvent.event_date <= today)
             .order_by(desc(MarketEvent.event_date))
             .all()
         )
@@ -41,9 +43,11 @@ class EventRepository(BaseRepository[MarketEvent]):
         commodity: 'pp', 'pe', 'pvc'
         """
         cutoff = date.today() - timedelta(days=days)
+        today = date.today()
         all_recent = (
             self.db.query(MarketEvent)
             .filter(MarketEvent.event_date >= cutoff)
+            .filter(MarketEvent.event_date <= today)
             .order_by(desc(MarketEvent.event_date))
             .all()
         )
@@ -58,8 +62,14 @@ class EventRepository(BaseRepository[MarketEvent]):
         return matching
 
     def get_all_sorted(self) -> List[MarketEvent]:
-        """Return all events, most recent first."""
-        return self.db.query(MarketEvent).order_by(desc(MarketEvent.event_date)).all()
+        """Return all events (up to today), most recent first."""
+        today = date.today()
+        return (
+            self.db.query(MarketEvent)
+            .filter(MarketEvent.event_date <= today)
+            .order_by(desc(MarketEvent.event_date))
+            .all()
+        )
 
     def exists_by_source_and_date(self, source: str, event_date: date) -> bool:
         """Deduplication check — true if an event with same source+date exists."""

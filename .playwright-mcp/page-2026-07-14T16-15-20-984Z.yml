@@ -1,0 +1,82 @@
+- generic [ref=e3]:
+  - generic [ref=e4]:
+    - banner [ref=e5]:
+      - generic [ref=e12]:
+        - generic [ref=e13]:
+          - text: Stavian
+          - generic [ref=e14]: Predictor
+        - generic [ref=e15]: Dự Báo Thị Trường AI
+      - generic [ref=e16]:
+        - navigation "Main navigation" [ref=e17]:
+          - button "Dự báo giá" [ref=e18]
+          - button "Dự báo thị trường" [ref=e22]
+          - button "Nhập liệu" [ref=e27]
+        - button "Cảnh báo" [ref=e34] [cursor=pointer]
+        - button "Toggle Language" [ref=e38]:
+          - generic [ref=e39]: 🇻🇳
+          - generic [ref=e40]: VI
+    - main [ref=e41]:
+      - generic [ref=e42]:
+        - generic [ref=e44]:
+          - generic [ref=e45]:
+            - generic [ref=e46]: Live System Polling Active
+            - heading "Trung Tâm Dự Báo Thị Trường" [level=1] [ref=e49]
+            - paragraph [ref=e50]: Tổng hợp khuyến nghị DDP, chỉ số thị trường hot, kiến nghị tồn kho, cước biển và sự kiện thị trường theo dữ liệu realtime.
+          - generic [ref=e51]: "Chu kỳ cập nhật: 5 phút"
+        - generic [ref=e54]:
+          - button "DDP" [ref=e55]
+          - button "Arbitrage" [ref=e58]
+          - button "Thị Trường Hot" [ref=e62]
+          - button "Tồn Kho" [ref=e65]
+          - button "Cước Biển" [ref=e69]
+          - button "Tin Tức & Báo Cáo" [ref=e74]
+          - button "Trợ Lý AI" [ref=e78]
+        - generic [ref=e82]:
+          - generic [ref=e83]:
+            - generic [ref=e84]:
+              - text: BỘ LỌC TỒN KHO & SKU NỘI BỘ
+              - generic [ref=e87]: 0 kết quả
+            - generic [ref=e88]:
+              - combobox [ref=e89]:
+                - option "Tất cả Kho hàng" [selected]
+                - option "HCM01 - Kho Hồ Chí Minh"
+                - option "HPH01 - Kho Hải Phòng"
+              - combobox [ref=e90]:
+                - option "Tất cả SKU" [selected]
+                - option "PP-J340-HOMO"
+                - option "PP-K490-COPO"
+                - option "PE-2426H-LD"
+                - option "PE-5502-HD"
+                - option "PVC-SG5"
+                - option "PVC-P440"
+              - textbox "Nước đích" [ref=e91]
+              - textbox "Margin tối thiểu" [ref=e92]
+              - combobox [ref=e93]:
+                - option "Sắp xếp" [disabled] [selected]
+                - 'option "Biên: Cao → Thấp"'
+                - 'option "Biên: Thấp → Cao"'
+                - 'option "DDP: Thấp → Cao"'
+                - 'option "DDP: Cao → Thấp"'
+          - paragraph [ref=e97]: Không có dữ liệu phù hợp.
+  - button "Open AI Assistant" [ref=e98]
+  - generic [ref=e105]:
+    - generic [ref=e106]:
+      - generic [ref=e121]:
+        - heading [level=3] [ref=e122]:
+          - text: Trợ Lý Stavian AI
+          - generic [ref=e123]: Có ngữ cảnh
+        - paragraph [ref=e127]: Trực tuyến & sẵn sàng hỗ trợ
+      - generic [ref=e128]:
+        - button "Xóa Lịch Sử Trò Chuyện" [ref=e129]
+        - button [ref=e133]
+    - generic [ref=e137]:
+      - combobox [ref=e138]:
+        - option "Tổng quan" [selected]
+        - option "PP"
+        - option "PE"
+        - option "PVC"
+      - button "Ngữ cảnh" [ref=e139]
+    - generic [ref=e140]: 11:15 PM
+    - generic [ref=e150]:
+      - textbox "Hỏi theo ngữ cảnh thị trường..." [ref=e151]
+      - button [disabled] [ref=e152]

@@ -333,6 +333,9 @@ def sync_rss_market_events(db=None):
 
             # Parse date object
             event_date_val = parse_date_str(result.get("event_date", item["pub_date"]))
+            if event_date_val > date.today():
+                logger.warning(f"[RSSCrawler] Overriding future event_date {event_date_val} to today {date.today()} for article: {item['title']}")
+                event_date_val = date.today()
 
             # Idempotency check: kiểm tra URL trước (đáng tin cậy nhất), rồi fallback
             if article_url:

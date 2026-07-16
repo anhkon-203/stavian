@@ -1,6 +1,7 @@
 import json
 import logging
 from typing import Any, Dict, List, Optional
+from datetime import datetime, date
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -102,6 +103,7 @@ def _build_insight_payload(commodity: Optional[str], db: Session) -> Dict[str, A
     try:
         recent_events = (
             db.query(MarketEvent)
+            .filter(MarketEvent.event_date <= date.today())
             .filter(MarketEvent.commodity.contains(commodity_filter) if commodity_filter else True)
             .order_by(MarketEvent.event_date.desc())
             .limit(8)
@@ -122,28 +124,59 @@ def _build_insight_payload(commodity: Optional[str], db: Session) -> Dict[str, A
         logger.debug("Event insight summary failed: %s", exc)
 
     try:
-        if commodity_filter and commodity_filter != "overview":
-            forecaster = TimesFMForecaster(commodity_filter)
-            if forecaster.has_timesfm:
-                history_rows = db.query(PriceData).order_by(PriceData.date.asc()).all()
-                series = [getattr(row, f"price_{commodity_filter}") for row in history_rows if getattr(row, f"price_{commodity_filter}") is not None]
-                if series and len(series) >= 5:
-                    fc_res = forecaster.predict(pd.Series(series), steps=14)
-                    forecast = fc_res.get("forecast", [])
-                    if forecast:
-                        current = float(series[-1])
-                        change_pct = None
-                        if current:
-                            change_pct = ((float(forecast[-1]) - current) / current) * 100.0
-                        insight["forecast"] = {
-                            "commodity": commodity_filter,
-                            "current": round(current, 2),
-                            "7d": round(float(forecast[6]), 2) if len(forecast) > 6 else None,
-                            "14d": round(float(forecast[-1]), 2),
-                            "change_pct": round(change_pct, 2) if change_pct is not None else None,
-                            "direction": "up" if change_pct and change_pct > 1 else "down" if change_pct and change_pct < -1 else "stable",
-                            "source": "TimesFM",
-                        }
+        from app.services.forecasting.ensemble import get_ensemble_forecast
+        comms_to_predict = [commodity_filter] if (commodity_filter and commodity_filter != "overview") else ["pp", "pe", "pvc"]
+        insight["forecasts"] = []
+        
+        for comm in comms_to_predict:
+            history_rows = db.query(PriceData).order_by(PriceData.date.asc()).all()
+            series = [getattr(row, f"price_{comm}") for row in history_rows if getattr(row, f"price_{comm}") is not None]
+            if series and len(series) >= 5:
+                current = float(series[-1])
+                forecast = []
+                
+                try:
+                    fc_data = get_ensemble_forecast(comm, steps=14, db=db)
+                    raw_fc = fc_data.get("forecast", [])
+                    if raw_fc is not None:
+                        if hasattr(raw_fc, "tolist"):
+                            forecast = raw_fc.tolist()
+                        else:
+                            forecast = list(raw_fc)
+                except Exception:
+                    pass
+                
+                if not forecast:
+                    try:
+                        forecaster = TimesFMForecaster(comm)
+                        if forecaster.has_timesfm:
+                            fc_res = forecaster.predict(pd.Series(series), steps=14)
+                            raw_fc = fc_res.get("forecast", [])
+                            if raw_fc is not None:
+                                if hasattr(raw_fc, "tolist"):
+                                    forecast = raw_fc.tolist()
+                                else:
+                                    forecast = list(raw_fc)
+                    except Exception:
+                        pass
+                
+                if forecast and len(forecast) >= 14:
+                    change_pct = None
+                    if current:
+                        change_pct = ((float(forecast[-1]) - current) / current) * 100.0
+                    insight["forecasts"].append({
+                        "commodity": comm,
+                        "current": round(current, 2),
+                        "7d": round(float(forecast[6]), 2) if len(forecast) > 6 else None,
+                        "14d": round(float(forecast[-1]), 2),
+                        "change_pct": round(change_pct, 2) if change_pct is not None else None,
+                        "direction": "up" if change_pct and change_pct > 1 else "down" if change_pct and change_pct < -1 else "stable",
+                        "source": "TimesFM",
+                    })
+        
+        if len(insight["forecasts"]) == 1:
+            insight["forecast"] = insight["forecasts"][0]
+            
     except Exception as exc:
         logger.debug("Forecast insight calculation failed: %s", exc)
 
@@ -177,9 +210,9 @@ def _format_insight_markdown(insight: Dict[str, Any]) -> str:
         lines.append(f"- SAP snapshot: {sap.get('sku_count')} SKUs, {sap.get('inventory_lot_count')} lots, {sap.get('warehouse_count')} warehouses")
         if sap.get("warehouses"):
             lines.append(f"  - Top warehouses: {', '.join(sap['warehouses'])}")
-    if insight.get("forecast"):
-        fc = insight["forecast"]
-        lines.append(f"- TimesFM {fc['commodity'].upper()} forecast: current=${fc['current']}, 7d=${fc['7d']}, 14d=${fc['14d']} ({fc['direction']})")
+    if insight.get("forecasts"):
+        for fc in insight["forecasts"]:
+            lines.append(f"- TimesFM {fc['commodity'].upper()} forecast: current=${fc['current']}, 7d=${fc['7d']}, 14d=${fc['14d']} ({fc['direction']})")
     if insight.get("recent_events"):
         lines.append(f"- Recent market events loaded: {len(insight['recent_events'])} items")
     if insight.get("has_financing_data"):
@@ -234,7 +267,7 @@ def _normalize_event_payload(ev: MarketEvent) -> Dict[str, Any]:
 
 
 def _events_search(message: str, db: Session, limit: int = 8) -> List[Dict[str, Any]]:
-    query = db.query(MarketEvent)
+    query = db.query(MarketEvent).filter(MarketEvent.event_date <= date.today())
     try:
         if message:
             like = f"%{message}%"
@@ -319,17 +352,14 @@ def _fallback_response(query: str, commodity: Optional[str], insight: Dict[str, 
     query_lower = query.lower()
     commodity_label = (commodity or "resin").upper()
     if any(kw in query_lower for kw in ["dự báo", "tương lai", "forecast", "predict", "giá"]):
-        if insight.get("forecast"):
-            fc = insight["forecast"]
-            return (
-                "Dưới đây là dự báo giá hạt nhựa từ Stavian AI trên nền dữ liệu thực:\n\n"
-                f"- Mặt hàng: {fc['commodity'].upper()}\n"
-                f"- Giá hiện tại: ${fc['current']} USD/tấn\n"
-                f"- Dự báo 7 ngày: ${fc['7d']} USD/tấn\n"
-                f"- Dự báo 14 ngày: ${fc['14d']} USD/tấn\n"
-                f"- Xu hướng: {fc['direction']}\n\n"
-                "Bạn có thể vào Dashboard để mô phỏng kịch bản Brent, freight và logistics."
-            )
+        if insight.get("forecasts"):
+            res_lines = ["Dưới đây là dự báo giá hạt nhựa từ Stavian AI trên nền dữ liệu thực:\n"]
+            for fc in insight["forecasts"]:
+                res_lines.append(
+                    f"- **{fc['commodity'].upper()}**: Hiện tại=${fc['current']} USD/tấn, 7d=${fc['7d'] or 'N/A'} USD/tấn, 14d=${fc['14d']} USD/tấn (Xu hướng: {fc['direction']})"
+                )
+            res_lines.append("\nBạn có thể vào Dashboard để mô phỏng kịch bản Brent, freight và logistics.")
+            return "\n".join(res_lines)
         return "Hiện tại chưa đủ dữ liệu để chạy dự báo cho câu hỏi này."
 
     if events and any(kw in query_lower for kw in ["sự kiện", "tin tức", "news", "event"]):

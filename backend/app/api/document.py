@@ -70,6 +70,9 @@ async def upload_document(file: UploadFile = File(...), db: Session = Depends(ge
                     event_date_val = datetime.strptime(ev["event_date"], "%Y-%m-%d").date()
                 except Exception as ex:
                     logger.warning(f"Could not parse event date {ev['event_date']}: {ex}")
+            if event_date_val > date.today():
+                logger.warning(f"Overriding future event date {event_date_val} to today {date.today()}")
+                event_date_val = date.today()
             
             db_event = MarketEvent(
                 event_date=event_date_val,

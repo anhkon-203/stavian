@@ -2,12 +2,13 @@
 import logging
 from typing import List, Optional
 from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.schema import PriceAlert, AlertEvent, PriceData
+from app.models.price_unified import AlertLog
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -171,3 +172,78 @@ def check_alerts(db: Session = Depends(get_db)):
 
     db.commit()
     return {"triggered": triggered_count}
+
+
+# ─────────────────────────────────────────────
+# Sprint 3 rebuild: alert_log table endpoints
+# ─────────────────────────────────────────────
+
+class AlertLogRow(BaseModel):
+    id: int
+    created_at: datetime
+    alert_type: str
+    severity: str
+    target_commodity: Optional[str]
+    target_country: Optional[str]
+    target_basis: Optional[str]
+    current_value: Optional[float]
+    threshold_value: Optional[float]
+    delta_pct: Optional[float]
+    message: str
+    acknowledged: bool
+    acknowledged_at: Optional[datetime]
+
+    class Config:
+        from_attributes = True
+
+
+@router.get("/from-log", response_model=dict)
+def list_alert_log(
+    acknowledged: Optional[bool] = Query(None, description="Filter by acknowledged status"),
+    alert_type: Optional[str] = Query(None, description="e.g. price_change_pct, freight_change_pct"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+):
+    """
+    List recent alerts from the alert_log table (new unified alert log).
+    This is polled by AlertPanel.jsx for real-time alerts.
+    """
+    q = db.query(AlertLog)
+    if acknowledged is not None:
+        q = q.filter(AlertLog.acknowledged == acknowledged)
+    if alert_type:
+        q = q.filter(AlertLog.alert_type == alert_type)
+
+    total = q.count()
+    rows = q.order_by(AlertLog.created_at.desc()).offset(offset).limit(limit).all()
+
+    return {
+        "total": total,
+        "unread_count": db.query(AlertLog).filter(AlertLog.acknowledged == False).count(),
+        "alerts": [AlertLogRow.model_validate(r).model_dump(mode="json") for r in rows],
+    }
+
+
+@router.post("/from-log/{alert_id}/acknowledge")
+def acknowledge_alert_log(alert_id: int, db: Session = Depends(get_db)):
+    """Acknowledge a single alert from alert_log."""
+    alert = db.query(AlertLog).filter(AlertLog.id == alert_id).first()
+    if not alert:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    alert.acknowledged = True
+    alert.acknowledged_at = datetime.utcnow()
+    db.commit()
+    return {"message": "Alert acknowledged"}
+
+
+@router.post("/from-log/acknowledge-all")
+def acknowledge_all_alert_log(db: Session = Depends(get_db)):
+    """Acknowledge all alerts in alert_log."""
+    db.query(AlertLog).filter(AlertLog.acknowledged == False).update({
+        "acknowledged": True,
+        "acknowledged_at": datetime.utcnow(),
+    })
+    db.commit()
+    return {"message": "All alerts acknowledged"}
+

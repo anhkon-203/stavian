@@ -1,6 +1,9 @@
 from datetime import date
 from typing import Any, Dict, List, Optional
 import logging
+import os
+import json
+from pathlib import Path
 
 from sqlalchemy.orm import Session
 
@@ -10,10 +13,36 @@ from app.repositories.freight_repository import (
 )
 from app.models.freight_schema import FreightRateSnapshot, FreightRoute
 from app.services.external_data.freight_route_adapter import FreightosRouteProvider
+from app.services.external_data.yqn_scraper import YQNRouteProvider
 
 logger = logging.getLogger(__name__)
 
-_freight_provider = FreightosRouteProvider()
+
+def _build_freight_provider():
+    """
+    Sprint 2 rebuild: chọn provider theo env FREIGHT_PROVIDER.
+    - 'freightos' (default nếu có FREIGHTOS_API_KEY) → FreightosRouteProvider
+    - 'yqn' (nếu có YQN_USERNAME & YQN_PASSWORD) → YQNRouteProvider (Playwright)
+    - Không có gì → fallback rỗng
+    """
+    name = os.getenv("FREIGHT_PROVIDER", "").lower()
+    if name == "yqn":
+        logger.info("Freight provider: YQN (Playwright)")
+        return YQNRouteProvider()
+    if name == "freightos" and os.getenv("FREIGHTOS_API_KEY"):
+        logger.info("Freight provider: Freightos")
+        return FreightosRouteProvider()
+    if os.getenv("YQN_USERNAME") and os.getenv("YQN_PASSWORD"):
+        logger.info("Freight provider: YQN (auto-detected credentials)")
+        return YQNRouteProvider()
+    if os.getenv("FREIGHTOS_API_KEY"):
+        logger.info("Freight provider: Freightos (auto-detected)")
+        return FreightosRouteProvider()
+    logger.warning("No freight provider configured — sẽ trả về rỗng")
+    return FreightosRouteProvider()  # fallback object, không có key → trả []
+
+
+_freight_provider = _build_freight_provider()
 
 
 def _load_warehouse_route_map(db: Session) -> Dict[str, str]:

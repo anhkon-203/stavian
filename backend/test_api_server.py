@@ -60,7 +60,7 @@ def test_api_endpoints():
     assert "base" in forecast_data["forecast"]
     assert "bull" in forecast_data["forecast"]
     assert "bear" in forecast_data["forecast"]
-    assert len(forecast_data["forecast"]["base"]) == 30
+    assert len(forecast_data["forecast"]["base"]["forecast"]) == 30
     print("Forecast Predict Endpoint: OK")
 
     # 4. Test Scenario Simulation

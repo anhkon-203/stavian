@@ -1,11 +1,12 @@
 import React from 'react';
+import { TrendingUp, TrendingDown, LineChart } from 'lucide-react';
 
 const SCENARIO_ORDER = ['bear', 'base', 'bull'];
 
-const ICONS = {
-  bear: '🐻',
-  base: '📊',
-  bull: '🐂',
+const ICON_PROPS = {
+  bear: { Icon: TrendingDown, color: '#ef4444', bg: 'bg-rose-50' },
+  base: { Icon: LineChart, color: '#a855f7', bg: 'bg-purple-50' },
+  bull: { Icon: TrendingUp, color: '#22c55e', bg: 'bg-emerald-50' },
 };
 
 function ScenarioCard({ scenarioKey, data, language = 'vi' }) {
@@ -13,7 +14,7 @@ function ScenarioCard({ scenarioKey, data, language = 'vi' }) {
 
   const color = data.color || (scenarioKey === 'bear' ? '#ef4444' : scenarioKey === 'bull' ? '#22c55e' : '#a855f7');
   const label = language === 'vi' ? data.label_vi : data.label_en;
-  const icon = ICONS[scenarioKey] || '📈';
+  const { Icon } = ICON_PROPS[scenarioKey] || ICON_PROPS.base;
 
   // Forecast: get 30d price (last point)
   const forecast = data.forecast || [];
@@ -40,7 +41,18 @@ function ScenarioCard({ scenarioKey, data, language = 'vi' }) {
     }}>
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-        <span style={{ fontSize: '1.4rem' }}>{icon}</span>
+        <span style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: 28,
+          height: 28,
+          borderRadius: 8,
+          backgroundColor: `${color}1A`,
+          color,
+        }}>
+          <Icon size={16} strokeWidth={2.5} />
+        </span>
         <div>
           <div style={{ fontWeight: 700, color, fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
             {label}

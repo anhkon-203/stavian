@@ -2,6 +2,7 @@ from datetime import date, datetime, timedelta
 from typing import Dict, Any, List
 import logging
 import math
+import os
 import numpy as np
 import pandas as pd
 import scipy.stats as stats
@@ -47,7 +48,7 @@ def _build_evidence_hotmarket(
     margin_value = evidence.get("avg_margin_usd_per_ton", 0.0)
     steps.append({
         "order": 1,
-        "label_vi": "Diem bien loi nhuan",
+        "label_vi": "Điểm biên lợi nhuận",
         "label_en": "Margin score",
         "formula": "score_margin = clip(avg_margin * 1.0, 0, 100)",
         "inputs": [
@@ -65,7 +66,7 @@ def _build_evidence_hotmarket(
     rates_count = evidence.get("rates_count", 0)
     steps.append({
         "order": 2,
-        "label_vi": "Diem bien dong cuoc",
+        "label_vi": "Điểm biến động cước",
         "label_en": "Volatility score",
         "formula": "score_volatility = min(100, stdev * 2.0)",
         "inputs": [
@@ -82,7 +83,7 @@ def _build_evidence_hotmarket(
     event_count = evidence.get("demand_event_count", 0)
     steps.append({
         "order": 3,
-        "label_vi": "Diem cau dot bien",
+        "label_vi": "Điểm cầu đột biến",
         "label_en": "Demand score",
         "formula": "score_demand = min(100, match_count * 25)",
         "inputs": [
@@ -97,7 +98,7 @@ def _build_evidence_hotmarket(
     brent_delta = evidence.get("brent_delta_pct", 0.0)
     steps.append({
         "order": 4,
-        "label_vi": "Diem chi phi san xuat (Brent delta)",
+        "label_vi": "Điểm chi phí sản xuất (Brent delta)",
         "label_en": "Producer cost score (Brent delta)",
         "formula": "score_producer_cost = min(100, max(0, delta_pct * 5 * 100))",
         "inputs": [
@@ -114,7 +115,7 @@ def _build_evidence_hotmarket(
     spread_usd = evidence.get("spread_usd", 0.0)
     steps.append({
         "order": 5,
-        "label_vi": "Diem spread gia",
+        "label_vi": "Điểm spread giá",
         "label_en": "Price spread score",
         "formula": "spread = target - fob_avg; score = clip(spread * 0.5, 0, 100)",
         "inputs": [
@@ -137,9 +138,9 @@ def _build_evidence_hotmarket(
         2,
     )
     summary_vi = (
-        f"{country}: bien {margin_value:.0f} USD/t, vol={stdev:.1f} ({rates_count} snap), "
-        f"cau {event_count} su kien, Brent delta{brent_delta:+.1f}%, "
-        f"spread {spread_usd:+.0f} USD/t -> diem {composite:.1f}."
+        f"{country}: biên {margin_value:.0f} USD/t, cước σ={stdev:.1f} ({rates_count} điểm), "
+        f"cầu {event_count} sự kiện, Brent {brent_delta:+.1f}%, "
+        f"spread {spread_usd:+.0f} USD/t -> điểm {composite:.1f}."
     )
     summary_en = (
         f"{country}: margin {margin_value:.0f} USD/t, vol={stdev:.1f} ({rates_count} snap), "
@@ -158,11 +159,11 @@ def _build_evidence_hotmarket(
 def calculate_hot_market_ranking(
     db: Session,
     commodity: str,
-    w_margin: float = 0.30,
-    w_volatility: float = 0.15,
-    w_demand: float = 0.20,
-    w_producer_cost: float = 0.15,
-    w_spread: float = 0.20,
+    w_margin: float = float(os.getenv("HOT_MARKET_W_MARGIN", "0.30")),
+    w_volatility: float = float(os.getenv("HOT_MARKET_W_VOLATILITY", "0.15")),
+    w_demand: float = float(os.getenv("HOT_MARKET_W_DEMAND", "0.20")),
+    w_producer_cost: float = float(os.getenv("HOT_MARKET_W_PRODUCER_COST", "0.15")),
+    w_spread: float = float(os.getenv("HOT_MARKET_W_SPREAD", "0.20")),
 ) -> Dict[str, Any]:
     """
     Tính toán Hot Market Score cho từng quốc gia đích của commodity cụ thể.
@@ -181,7 +182,11 @@ def calculate_hot_market_ranking(
         return {"commodity": commodity, "ranking": []}
     representative_sku = skus[0]
 
-    countries = ["Philippines", "Indonesia", "Thailand", "Bangladesh", "China"]
+    # Sprint 2 rebuild: lấy countries từ DB (FreightRoute), không hardcode.
+    active_routes_all = route_repo.list_active()
+    countries = sorted({r.destination_country for r in active_routes_all})
+    if not countries:
+        countries = ["Philippines", "Indonesia", "Thailand", "Bangladesh", "China"]  # fallback
     rankings = []
 
     # 1. Điểm Chi phí nhà sản xuất (S_producer_cost) - chung cho cả commodity
@@ -239,6 +244,7 @@ def calculate_hot_market_ranking(
     recent_events = (
         db.query(MarketEvent)
         .filter(MarketEvent.event_date >= start_7d)
+        .filter(MarketEvent.event_date <= today)
         .all()
     )
 
@@ -246,7 +252,7 @@ def calculate_hot_market_ranking(
     latest_price_row = db.query(PriceData).order_by(PriceData.date.desc()).first()
     today_price = float(getattr(latest_price_row, f"price_{commodity}", 0.0)) if latest_price_row else 0.0
     price_30d_ago = 0.0
-    if len(prices_30d) >= 30:
+    if prices_30d:
         price_30d_ago = float(getattr(prices_30d[-1], f"price_{commodity}", 0.0))
     delta_30d_pct = 0.0
     if price_30d_ago and today_price:
@@ -303,10 +309,38 @@ def calculate_hot_market_ranking(
         score_demand = min(100.0, match_count * 25.0)
 
         # D. Điểm Chênh lệch giá vùng (S_spread)
+        # Sprint 2 rebuild: so sánh giá cross-basis từ price_unified (CFR China vs CFR FE Asia vs FOB ME).
         score_spread = 0.0
         target_price_info = get_target_price_for_sku(db, representative_sku, country)
         target_price = target_price_info["price"]
         target_source = target_price_info.get("source", "market_index")
+
+        # Lấy spread từ price_unified nếu có
+        spread_usd = 0.0
+        spread_detail = ""
+        try:
+            from app.models.price_unified import PriceUnified
+            # So sánh: CFR China vs CFR FE Asia (hoặc FOB)
+            refs = (
+                db.query(PriceUnified)
+                .filter(
+                    PriceUnified.commodity == (commodity if commodity != "pp" else "pp_raffia"),
+                    PriceUnified.assess_date >= today - timedelta(days=7),
+                )
+                .all()
+            )
+            basis_prices = {}
+            for r in refs:
+                if r.price_mid and r.price_mid > 0:
+                    key = r.basis or "unknown"
+                    if key not in basis_prices:
+                        basis_prices[key] = r.price_mid
+            if len(basis_prices) >= 2:
+                vals = sorted(basis_prices.values())
+                spread_usd = round(vals[-1] - vals[0], 2)
+                spread_detail = f"Split {list(basis_prices.keys())}: max-min = {spread_usd} USD"
+        except Exception as e:
+            logger.debug("price_unified spread lookup failed: %s", e)
 
         fob_prices = [float(rec["fob_cost_usd_per_ton"]) for lot_rec in ddp_recs for rec in lot_rec["recommendations"] if rec["destination_country"] == country]
         if not fob_prices:
@@ -319,7 +353,9 @@ def calculate_hot_market_ranking(
         else:
             fob_avg = sum(fob_prices) / len(fob_prices)
 
-        spread_usd = round(target_price - fob_avg, 2)
+        # spread_usd đã được tính từ price_unified ở trên; dùng giá trị đó.
+        if not spread_usd:
+            spread_usd = round(target_price - fob_avg, 2)
         score_spread = max(0.0, min(100.0, spread_usd * 0.5))
 
         # E. Tính Composite Score ban đầu
@@ -376,6 +412,7 @@ def calculate_hot_market_ranking(
                 "target_price_source": target_source,
                 "fob_avg_usd_per_ton": round(fob_avg, 2),
                 "spread_usd": spread_usd,
+                "spread_detail": spread_detail,
                 "brent_delta_pct": round(delta_pct * 100, 2),
             },
             weights={

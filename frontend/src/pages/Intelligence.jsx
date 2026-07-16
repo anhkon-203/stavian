@@ -24,7 +24,8 @@ import {
   X,
   BrainCircuit,
   Activity,
-  Bot
+  Bot,
+  Database
 } from 'lucide-react';
 import { documentService, marketIntelligenceService, chatService } from '../services/api';
 import { PageLoadingSkeleton } from '../components/LoadingSkeleton';
@@ -34,10 +35,7 @@ import { TAB_COMPONENTS as INTEL_TABS } from './intelligence/tabs';
 const TAB_COMPONENTS = INTEL_TABS;
 
 const commodityOptions = [
-  { value: 'All', label: 'Tất cả mặt hàng' },
-  { value: 'PP', label: 'PP' },
-  { value: 'PE', label: 'PE' },
-  { value: 'PVC', label: 'PVC' }
+  { value: 'PP', label: 'Nhựa PP (Polypropylene)' }
 ];
 
 const impactOptions = [
@@ -344,9 +342,13 @@ export default function Intelligence({ language = 'vi', activeTab = 'ddp', onTab
         <TabButton id="arbitrage" icon={TrendingUp} labelVi="Arbitrage" labelEn="Arbitrage" />
         <TabButton id="hot-market" icon={BarChart3} labelVi="Thị Trường Hot" labelEn="Hot Market" />
         <TabButton id="inventory" icon={Box} labelVi="Tồn Kho" labelEn="Inventory" />
-        <TabButton id="freight" icon={Ship} labelVi="Cước Biển" labelEn="Freight" />
         <TabButton id="news" icon={FileText} labelVi="Tin Tức & Báo Cáo" labelEn="News & Reports" />
         <TabButton id="chat" icon={Bot} labelVi="Trợ Lý AI" labelEn="AI Chat" />
+        <TabButton id="data-lake" icon={Database} labelVi="Data Lake" labelEn="Data Lake" />
+        {/* Intelligence Platform v2.0 */}
+        <TabButton id="signals" icon={Activity} labelVi="Tín Hiệu" labelEn="Signals" />
+        <TabButton id="hotspots" icon={MapPin} labelVi="Điểm Nóng" labelEn="Hotspots" />
+        <TabButton id="brief" icon={FileText} labelVi="Bản Tin" labelEn="Brief" />
       </div>
 
       <Suspense fallback={<TabFallback />}>

@@ -1,140 +1,98 @@
-from typing import Optional, List
+"""
+freight.py
+----------
+Sprint 2 rebuild: API endpoints cho freight.
+
+Endpoints:
+- POST /api/freight/sync-now       : Trigger sync ngay (không đợi cron)
+- GET  /api/freight/status          : Trạng thái scraper + last sync
+- GET  /api/freight/routes          : Danh sách route trong DB + snapshot mới nhất
+"""
+from __future__ import annotations
+
+import os
+import logging
 from datetime import date, datetime
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.services.freight_route_service import sync_today_freight_rates, _freight_provider
 from app.repositories.freight_repository import (
     FreightRouteRepository,
     FreightRateSnapshotRepository,
 )
-from app.services.external_data.freight_route_adapter import FreightosRouteProvider
-from app.services.external_data.adapter_interface import FreightRateProvider
+from app.models.freight_schema import FreightRoute, FreightRateSnapshot
 
-router = APIRouter()
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/freight", tags=["freight"])
+
+STATE_FILE = Path(__file__).resolve().parent.parent.parent / "state" / "yqn_state.json"
+
+
+@router.post("/sync-now")
+def sync_now(db: Session = Depends(get_db)):
+    """Trigger sync freight rates ngay lập tức. Trả về stats."""
+    try:
+        result = sync_today_freight_rates(db)
+        return {"status": "ok", "synced_at": datetime.utcnow().isoformat(), **result}
+    except Exception as exc:
+        logger.error("sync_now failed: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=f"sync failed: {exc}")
+
+
+@router.get("/status")
+def status():
+    """Thông tin trạng thái provider + state file."""
+    provider_name = _freight_provider.name()
+    state_exists = STATE_FILE.exists()
+    state_mtime = None
+    if state_exists:
+        try:
+            state_mtime = datetime.fromtimestamp(STATE_FILE.stat().st_mtime).isoformat()
+        except Exception:
+            pass
+    creds = {
+        "YQN_USERNAME_set": bool(os.getenv("YQN_USERNAME")),
+        "YQN_PASSWORD_set": bool(os.getenv("YQN_PASSWORD")),
+        "FREIGHTOS_API_KEY_set": bool(os.getenv("FREIGHTOS_API_KEY")),
+        "FREIGHT_PROVIDER": os.getenv("FREIGHT_PROVIDER", "(auto)"),
+    }
+    return {
+        "provider": provider_name,
+        "creds": creds,
+        "state_file": str(STATE_FILE),
+        "state_exists": state_exists,
+        "state_mtime": state_mtime,
+    }
 
 
 @router.get("/routes")
-def list_routes(
-    origin_warehouse_code: Optional[str] = None,
-    destination_country: Optional[str] = None,
-    db: Session = Depends(get_db),
-):
-    route_repo = FreightRouteRepository(db)
-    routes = route_repo.list_active(
-        origin_warehouse_code=origin_warehouse_code,
-        destination_country=destination_country,
-    )
-    return [
-        {
+def list_routes(db: Session = Depends(get_db),
+                active_only: bool = Query(True, description="Chỉ trả về route active")):
+    repo = FreightRouteRepository(db)
+    snap_repo = FreightRateSnapshotRepository(db)
+    routes = repo.list_active() if active_only else db.query(FreightRoute).all()
+    out = []
+    for r in routes:
+        last_snap = snap_repo.get_latest_for_route(r.id)
+        out.append({
             "id": r.id,
             "origin_warehouse_code": r.origin_warehouse_code,
             "origin_country": r.origin_country,
             "destination_country": r.destination_country,
+            "origin_port_code": r.origin_port_code,
+            "destination_port_code": r.destination_port_code,
             "provider": r.provider,
-            "multiplier": r.multiplier,
-            "manual_rate_override_usd_per_feu": r.manual_rate_override_usd_per_feu,
             "is_active": r.is_active,
-        }
-        for r in routes
-    ]
-
-
-@router.get("/rates")
-def list_rates(
-    origin_warehouse_code: Optional[str] = None,
-    destination_country: Optional[str] = None,
-    start_date: Optional[str] = Query(None, description="Format: YYYY-MM-DD"),
-    end_date: Optional[str] = Query(None, description="Format: YYYY-MM-DD"),
-    db: Session = Depends(get_db),
-):
-    route_repo = FreightRouteRepository(db)
-    snapshot_repo = FreightRateSnapshotRepository(db)
-
-    start = None
-    end = None
-    if start_date:
-        try:
-            start = datetime.strptime(start_date, "%Y-%m-%d").date()
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid start_date format. Use YYYY-MM-DD")
-    if end_date:
-        try:
-            end = datetime.strptime(end_date, "%Y-%m-%d").date()
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid end_date format. Use YYYY-MM-DD")
-
-    if start or end or (origin_warehouse_code and destination_country):
-        routes = route_repo.list_active(
-            origin_warehouse_code=origin_warehouse_code,
-            destination_country=destination_country,
-        )
-        if not routes:
-            return []
-
-        route_map = {r.id: r for r in routes}
-        results = []
-        for r_id in route_map:
-            snapshots = snapshot_repo.list_by_route(r_id, start_date=start, end_date=end)
-            r = route_map[r_id]
-            for s in snapshots:
-                results.append({
-                    "route_id": r.id,
-                    "origin_warehouse_code": r.origin_warehouse_code,
-                    "origin_country": r.origin_country,
-                    "destination_country": r.destination_country,
-                    "snapshot_date": s.snapshot_date.strftime("%Y-%m-%d"),
-                    "provider": s.provider,
-                    "raw_provider_rate": s.raw_provider_rate,
-                    "bdry_index_value": s.bdry_index_value,
-                    "rate_origin": s.rate_origin,
-                    "rate_destination": s.rate_destination,
-                    "rate_currency": s.rate_currency,
-                    "rate_container_type": s.rate_container_type,
-                    "validity_start": s.validity_start.strftime("%Y-%m-%d") if s.validity_start else None,
-                    "validity_end": s.validity_end.strftime("%Y-%m-%d") if s.validity_end else None,
-                    "computed_rate_usd_per_feu": s.computed_rate_usd_per_feu,
-                })
-        return results
-
-    routes = route_repo.list_active(
-        origin_warehouse_code=origin_warehouse_code,
-        destination_country=destination_country,
-    )
-    if not routes:
-        return []
-
-    route_map = {r.id: r for r in routes}
-    snapshots = snapshot_repo.list_latest_per_route()
-    results = []
-    for s in snapshots:
-        if s.route_id in route_map:
-            r = route_map[s.route_id]
-            results.append({
-                "route_id": r.id,
-                "origin_warehouse_code": r.origin_warehouse_code,
-                "origin_country": r.origin_country,
-                "destination_country": r.destination_country,
-                "snapshot_date": s.snapshot_date.strftime("%Y-%m-%d"),
-                "provider": s.provider,
-                "raw_provider_rate": s.raw_provider_rate,
-                "bdry_index_value": s.bdry_index_value,
-                "rate_origin": s.rate_origin,
-                "rate_destination": s.rate_destination,
-                "rate_currency": s.rate_currency,
-                "rate_container_type": s.rate_container_type,
-                "validity_start": s.validity_start.strftime("%Y-%m-%d") if s.validity_start else None,
-                "validity_end": s.validity_end.strftime("%Y-%m-%d") if s.validity_end else None,
-                "computed_rate_usd_per_feu": s.computed_rate_usd_per_feu,
-            })
-    return results
-
-
-@router.post("/refresh")
-def refresh_freight_rates(db: Session = Depends(get_db)):
-    provider = FreightosRouteProvider()
-    routes = provider.fetch_route_rates()
-    from app.services.freight_route_service import _apply_route_overrides
-    _apply_route_overrides(db, routes)
-    return {"status": "success", "refreshed_count": len(routes), "provider": provider.name()}
-
+            "last_snapshot": (
+                {
+                    "date": last_snap.snapshot_date.isoformat() if last_snap else None,
+                    "rate_usd_per_feu": float(last_snap.computed_rate_usd_per_feu) if last_snap else None,
+                }
+                if last_snap else None
+            ),
+        })
+    return {"count": len(out), "routes": out}

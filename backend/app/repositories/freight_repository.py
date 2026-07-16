@@ -79,3 +79,14 @@ class FreightRateSnapshotRepository(BaseRepository[FreightRateSnapshot]):
         if end_date:
             query = query.filter(FreightRateSnapshot.snapshot_date <= end_date)
         return query.order_by(FreightRateSnapshot.snapshot_date.desc()).all()
+
+    def get_latest_for_route(self, route_id: int) -> Optional[FreightRateSnapshot]:
+        """Trả về snapshot mới nhất cho route (Sprint 2)."""
+        snapshots = (
+            self.db.query(FreightRateSnapshot)
+            .filter(FreightRateSnapshot.route_id == route_id)
+            .order_by(FreightRateSnapshot.snapshot_date.desc())
+            .limit(1)
+            .all()
+        )
+        return snapshots[0] if snapshots else None

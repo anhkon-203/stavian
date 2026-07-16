@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, BookOpen, ExternalLink } from 'lucide-react';
+import { Sparkles, BookOpen, ExternalLink, TrendingUp, TrendingDown, LineChart } from 'lucide-react';
 import { renderMarkdownToHtml } from '../utils/markdown';
 
 // ─────────────────────────────────────────────
@@ -48,33 +48,36 @@ export default function ReasoningPanel({ reasoning, title = 'AI Market Reasoning
         <div className="flex bg-gray-50/80 border-b border-gray-100 p-1.5 gap-1.5">
           <button
             onClick={() => setActiveTab('base')}
-            className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all border ${
+            className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all border flex items-center justify-center gap-1 ${
               activeTab === 'base'
                 ? 'bg-purple-500 text-white border-purple-500 shadow-sm'
                 : 'text-gray-500 bg-white border-gray-200 hover:text-gray-800'
             }`}
           >
-            {language === 'vi' ? '📊 Kịch bản cơ sở' : '📊 Base Scenario'}
+            <LineChart className="h-3 w-3" />
+            {language === 'vi' ? 'Kịch bản cơ sở' : 'Base Scenario'}
           </button>
           <button
             onClick={() => setActiveTab('bull')}
-            className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all border ${
+            className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all border flex items-center justify-center gap-1 ${
               activeTab === 'bull'
                 ? 'bg-emerald-500 text-white border-emerald-500 shadow-sm'
                 : 'text-gray-500 bg-white border-gray-200 hover:text-gray-800'
             }`}
           >
-            {language === 'vi' ? '🐂 Tích cực (Tăng giá)' : '🐂 Bullish'}
+            <TrendingUp className="h-3 w-3" />
+            {language === 'vi' ? 'Tăng giá (Bullish)' : 'Bullish'}
           </button>
           <button
             onClick={() => setActiveTab('bear')}
-            className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all border ${
+            className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all border flex items-center justify-center gap-1 ${
               activeTab === 'bear'
                 ? 'bg-rose-500 text-white border-rose-500 shadow-sm'
                 : 'text-gray-500 bg-white border-gray-200 hover:text-gray-800'
             }`}
           >
-            {language === 'vi' ? '🐻 Tiêu cực (Giảm giá)' : '🐻 Bearish'}
+            <TrendingDown className="h-3 w-3" />
+            {language === 'vi' ? 'Giảm giá (Bearish)' : 'Bearish'}
           </button>
         </div>
       )}

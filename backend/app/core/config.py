@@ -16,6 +16,12 @@ class Settings(BaseSettings):
     HF_TOKEN: str = os.getenv("HF_TOKEN", "")
     EIA_API_KEY: str = os.getenv("EIA_API_KEY", "")
 
+    # YQN Freight Provider Config
+    YQN_USERNAME: str = os.getenv("YQN_USERNAME", "")
+    YQN_PASSWORD: str = os.getenv("YQN_PASSWORD", "")
+    YQN_BASE_URL: str = os.getenv("YQN_BASE_URL", "https://www.yqn.com")
+    FREIGHT_PROVIDER: str = os.getenv("FREIGHT_PROVIDER", "freightos")
+
     class Config:
         case_sensitive = True
         # Tự động tải cấu hình từ file .env tại thư mục backend/

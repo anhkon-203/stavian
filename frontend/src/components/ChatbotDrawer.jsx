@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import { chatService } from '../services/api';
 
+const STORAGE_KEY = 'stavian_chat_messages';
+
 const COMMODITY_OPTIONS = [
   { value: 'overview', label: 'Tổng quan' },
   { value: 'PP', label: 'PP' },
@@ -18,11 +20,36 @@ const COMMODITY_OPTIONS = [
   { value: 'PVC', label: 'PVC' },
 ];
 
+const DEFAULT_WELCOME_VI = `Xin chào! Tôi là **Trợ lý Stavian AI** - đã sẵn sàng hỗ trợ bạn về thị trường nhựa nguyên liệu.\n\nTôi có thể giúp bạn:\n1. Phân tích xu hướng giá PP, PE, PVC\n2. Dự báo thị trường 30 ngày tới\n3. Khuyến nghị xuất nhập khẩu tối ưu\n4. Giải đáp thắc mắc về logistics, thuế`;
+
+const DEFAULT_WELCOME_EN = `Hello! I'm your **Stavian AI Copilot** - ready to assist with commodity market insights.\n\nI can help you with:\n1. Analyze PP, PE, PVC price trends\n2. Forecast market outlook for next 30 days\n3. Recommend optimal import/export strategies\n4. Answer questions about logistics and tariffs`;
+
+function loadMessages(language) {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch (e) { /* ignore */ }
+  return [{
+    id: Date.now(),
+    role: 'assistant',
+    content: language === 'vi' ? DEFAULT_WELCOME_VI : DEFAULT_WELCOME_EN,
+    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    source: 'System'
+  }];
+}
+
+function saveMessages(messages) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
+  } catch (e) { /* ignore */ }
+}
+
 export default function ChatbotDrawer({ language = 'vi' }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [messages, setMessages] = useState([
-    { id: 1, sender: 'bot', text: 'welcome', time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), source: 'System' }
-  ]);
+  const [messages, setMessages] = useState(() => loadMessages(language));
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(false);
   const [contextLoading, setContextLoading] = useState(false);
@@ -62,22 +89,46 @@ export default function ChatbotDrawer({ language = 'vi' }) {
     return () => { cancelled = true; };
   }, [isOpen, activeCommodity]);
 
+  useEffect(() => {
+    saveMessages(messages);
+  }, [messages]);
+
   const handleSend = async (text) => {
     const message = (text || inputText).trim();
     if (!message || loading) return;
     setInputText('');
-    const newMessages = [...messages, { role: 'user', content: message, id: Date.now() }];
+    const userMsg = {
+      id: Date.now(),
+      role: 'user',
+      content: message,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    };
+    const newMessages = [...messages, userMsg];
     setMessages(newMessages);
     setLoading(true);
     try {
-      const history = newMessages.slice(0, -1).map((m) => ({ role: m.role, content: m.content }));
+      const history = newMessages.slice(1).map((m) => ({ role: m.role, content: m.content }));
       const res = await chatService.sendQuery(message, history, activeCommodity);
-      setMessages((prev) => [...prev, { role: 'assistant', content: res.reply, id: Date.now() + 1, source: res.source, suggestedQuestions: res.suggestedQuestions, insights: res.insights }]);
+      const assistantMsg = {
+        id: Date.now() + 1,
+        role: 'assistant',
+        content: res.reply,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        source: res.source,
+        suggestedQuestions: res.suggestedQuestions,
+        insights: res.insights
+      };
+      setMessages((prev) => [...prev, assistantMsg]);
       if (res.suggestedQuestions?.length) setContext((prev) => ({ ...prev, suggestedQuestions: res.suggestedQuestions }));
       if (res.insights) setContext((prev) => ({ ...prev, insights: res.insights }));
     } catch (err) {
       console.error(err);
-      setMessages((prev) => [...prev, { role: 'assistant', content: language === 'vi' ? 'Đã xảy ra lỗi kết nối với AI.' : 'AI connection failed.', id: Date.now() + 1 }]);
+      setMessages((prev) => [...prev, {
+        id: Date.now() + 1,
+        role: 'assistant',
+        content: language === 'vi' ? 'Đã xảy ra lỗi kết nối với AI.' : 'AI connection failed.',
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      }]);
     } finally {
       setLoading(false);
     }
@@ -85,7 +136,15 @@ export default function ChatbotDrawer({ language = 'vi' }) {
 
   const handleClear = () => {
     if (window.confirm(language === 'vi' ? 'Bạn có chắc chắn muốn xóa lịch sử trò chuyện?' : 'Are you sure you want to clear the chat history?')) {
-      setMessages([{ id: Date.now(), sender: 'bot', text: 'cleared', time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), source: 'System' }]);
+      const welcome = {
+        id: Date.now(),
+        role: 'assistant',
+        content: language === 'vi' ? DEFAULT_WELCOME_VI : DEFAULT_WELCOME_EN,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        source: 'System'
+      };
+      setMessages([welcome]);
+      localStorage.removeItem(STORAGE_KEY);
     }
   };
 
@@ -99,17 +158,54 @@ export default function ChatbotDrawer({ language = 'vi' }) {
     if (!raw) return null;
     const blocks = raw.split(/\n{2,}/);
     const nodes = [];
+    let listBuffer = [];
+
+    const flushList = () => {
+      if (listBuffer.length) {
+        nodes.push(
+          <ul key={`list-${nodes.length}`} className="list-disc list-inside space-y-1.5 my-2 pl-2">
+            {listBuffer.map((item, idx) => {
+              const parts = item.split(/\*\*(.+?)\*\*/g);
+              return <li key={idx} className="text-xs text-slate-700">{parts.map((p, i) => i % 2 === 1 ? <strong key={i} className="text-slate-900">{p}</strong> : p)}</li>;
+            })}
+          </ul>
+        );
+        listBuffer = [];
+      }
+    };
+
     blocks.forEach((block) => {
       const trimmed = block.trim();
       if (!trimmed) return;
+
+      // Headers
       const headerMatch = trimmed.match(/^###\s+(.+)$/);
       if (headerMatch) {
-        nodes.push(<h5 key={nodes.length} className="text-xs font-black text-slate-900 uppercase tracking-wider mt-4 mb-1">{headerMatch[1]}</h5>);
+        flushList();
+        nodes.push(<h5 key={`h-${nodes.length}`} className="text-xs font-black text-indigo-600 uppercase tracking-wider mt-3 mb-1">{headerMatch[1]}</h5>);
         return;
       }
+
+      // Numbered lists (1. item)
+      const numberedMatch = trimmed.match(/^(\d+)\.\s+(.+)$/s);
+      if (numberedMatch) {
+        listBuffer.push(numberedMatch[2].trim());
+        return;
+      }
+
+      // Bullet lists (- item or * item)
+      const bulletMatch = trimmed.match(/^[-*]\s+(.+)$/);
+      if (bulletMatch) {
+        listBuffer.push(bulletMatch[1].trim());
+        return;
+      }
+
+      flushList();
       const parts = trimmed.split(/\*\*(.+?)\*\*/g);
-      nodes.push(<p key={nodes.length} className="leading-relaxed text-xs text-slate-700">{parts.map((part, idx) => idx % 2 === 1 ? <strong key={idx} className="text-slate-900">{part}</strong> : part)}</p>);
+      nodes.push(<p key={`p-${nodes.length}`} className="leading-relaxed text-xs text-slate-700">{parts.map((p, i) => i % 2 === 1 ? <strong key={i} className="text-slate-900 font-semibold">{p}</strong> : p)}</p>);
     });
+
+    flushList();
     return nodes;
   };
 
@@ -164,24 +260,24 @@ export default function ChatbotDrawer({ language = 'vi' }) {
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50/20 dark:bg-gray-950/20">
           {messages.map((msg) => (
-            <div key={msg.id} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
+            <div key={msg.id} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
               <div className="flex flex-col gap-1">
                 <div
                   className={`max-w-[92%] rounded-2xl px-4 py-3 text-sm shadow-sm transition-all ${
-                    msg.sender === 'user'
+                    msg.role === 'user'
                       ? 'bg-indigo-600 text-white rounded-br-none'
                       : 'bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-100 dark:border-gray-800 rounded-bl-none'
                   }`}
                 >
                   <div className="leading-relaxed text-sm">
-                    {msg.sender === 'assistant' ? renderBotText(msg.content) : msg.content}
+                    {msg.role === 'assistant' ? renderBotText(msg.content) : msg.content}
                   </div>
-                  <div className={`mt-1.5 flex items-center justify-between text-[9px] gap-2 ${msg.sender === 'user' ? 'text-indigo-200/80' : 'text-gray-400'}`}>
+                  <div className={`mt-1.5 flex items-center justify-between text-[9px] gap-2 ${msg.role === 'user' ? 'text-indigo-200/80' : 'text-gray-400'}`}>
                     <span className="flex items-center gap-0.5"><Clock className="h-2.5 w-2.5" />{msg.time}</span>
-                    {msg.sender === 'assistant' && msg.source && <span className="font-semibold bg-gray-100 dark:bg-gray-900/60 px-1 py-0.5 rounded text-[8px]">{language === 'vi' ? 'Nguồn' : 'Source'}: {msg.source}</span>}
+                    {msg.role === 'assistant' && msg.source && <span className="font-semibold bg-gray-100 dark:bg-gray-900/60 px-1 py-0.5 rounded text-[8px]">{language === 'vi' ? 'Nguồn' : 'Source'}: {msg.source}</span>}
                   </div>
                 </div>
-                {msg.sender === 'assistant' && msg.suggestedQuestions?.length ? (
+                {msg.role === 'assistant' && msg.suggestedQuestions?.length ? (
                   <div className="flex flex-wrap gap-1.5 px-1">
                     {msg.suggestedQuestions.slice(0, 3).map((q) => (
                       <button key={q} onClick={() => handleSend(q)} className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px] font-semibold text-slate-700 dark:text-slate-200 hover:border-indigo-500 transition-colors">{q}</button>

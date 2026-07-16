@@ -109,6 +109,9 @@ export function useMarketData(commodity = 'pp', language = 'vi') {
     const b_7d = brent7d !== 0 ? ((currentBrent - brent7d) / brent7d) * 100 : 0;
     const f_7d = freight7d !== 0 ? ((currentFreight - freight7d) / freight7d) * 100 : 0;
 
+    const change7d = currentPrice - price7d;
+    const change7dPct = m_7d;
+
     // Weights (momentum short/medium, oil trend, freight trend)
     let w_m7, w_m30, w_b7, w_f7;
     if (commodity === 'pp') {
@@ -119,11 +122,28 @@ export function useMarketData(commodity = 'pp', language = 'vi') {
       [w_m7, w_m30, w_b7, w_f7] = [0.3, 0.2, 0.15, 0.35];
     }
 
-    const score = w_m7 * m_7d + w_m30 * m_30d + w_b7 * b_7d + w_f7 * f_7d;
-    const signalRaw = score > 0.5 ? 'Bullish' : score < -0.5 ? 'Bearish' : 'Neutral';
+    let forecastChangePct = null;
+    let targetPrice = null;
+    if (forecastData && forecastData.length >= 2) {
+      const first = forecastData[0]?.base;
+      const last = forecastData[forecastData.length - 1]?.base;
+      if (first && last) {
+        forecastChangePct = ((last - first) / first) * 100;
+        targetPrice = last;
+      }
+    }
 
-    const change7d = currentPrice - price7d;
-    const change7dPct = m_7d;
+    let signalRaw = 'Neutral';
+    if (forecastChangePct != null) {
+      signalRaw = forecastChangePct > 1.0
+        ? 'Bullish'
+        : forecastChangePct < -1.0
+          ? 'Bearish'
+          : 'Neutral';
+    } else {
+      const score = w_m7 * m_7d + w_m30 * m_30d + w_b7 * b_7d + w_f7 * f_7d;
+      signalRaw = score > 0.5 ? 'Bullish' : score < -0.5 ? 'Bearish' : 'Neutral';
+    }
 
     return {
       currentPrice,
@@ -132,8 +152,10 @@ export function useMarketData(commodity = 'pp', language = 'vi') {
       signalRaw,
       latestBrent: latest.price_brent,
       latestFreight: latest.freight_index,
+      forecastChangePct,
+      targetPrice,
     };
-  }, [historicalData, commodity]);
+  }, [historicalData, commodity, forecastData]);
 
   return {
     historicalData,

@@ -391,3 +391,103 @@ export const marketIntelligenceService = new MarketIntelligenceService();
 // Legacy aliases for backward compatibility with existing imports
 export const dataEntryService = dataService;
 export const overviewService = { getOverview: () => dataService.getOverview() };
+
+// ─────────────────────────────────────────────
+// DataLakeService — query price_unified directly
+// ─────────────────────────────────────────────
+class DataLakeService extends ApiClient {
+  async getPrices(params = {}) {
+    return this.get('/data-lake/prices', params);
+  }
+
+  async getSummary() {
+    return this.get('/data-lake/summary');
+  }
+
+  async getLatest(commodity, basis) {
+    return this.get('/data-lake/latest', { commodity, basis });
+  }
+}
+
+export const dataLakeService = new DataLakeService();
+
+// ─────────────────────────────────────────────
+// IntelligenceService — Signals, Events, Hotspots, Briefs
+// ─────────────────────────────────────────────
+class IntelligenceService extends ApiClient {
+  // Sources
+  async getSources(params = {}) {
+    return this.get('/intelligence/sources', params);
+  }
+
+  // Signals
+  async getSignals(params = {}) {
+    return this.get('/intelligence/signals', params);
+  }
+
+  async getSignal(signalId) {
+    return this.get(`/intelligence/signals/${signalId}`);
+  }
+
+  // Events
+  async getEvents(params = {}) {
+    return this.get('/intelligence/events', params);
+  }
+
+  async getEvent(eventId) {
+    return this.get(`/intelligence/events/${eventId}`);
+  }
+
+  async getEventSignals(eventId) {
+    return this.get(`/intelligence/events/${eventId}/signals`);
+  }
+
+  // Hotspots
+  async getHotspots(params = {}) {
+    return this.get('/intelligence/hotspots', params);
+  }
+
+  async getHotspotsSummary() {
+    return this.get('/intelligence/hotspots/summary');
+  }
+
+  async getHotspotAlerts() {
+    return this.get('/intelligence/hotspots/alerts');
+  }
+
+  async getHotspot(name) {
+    return this.get(`/intelligence/hotspots/${name}`);
+  }
+
+  async updateHotspot(name) {
+    return this.post(`/intelligence/hotspots/${name}/update`);
+  }
+
+  // Briefs
+  async getBrief(date, lang = 'vi') {
+    return this.get('/intelligence/brief', { date, lang });
+  }
+
+  async getLatestBrief(lang = 'vi') {
+    return this.get('/intelligence/brief/latest', { lang });
+  }
+
+  async getBriefHistory(days = 7, lang = 'vi') {
+    return this.get('/intelligence/brief/history', { days, lang });
+  }
+
+  // Status & Pipeline
+  async getIntelligenceStatus() {
+    return this.get('/intelligence/status');
+  }
+
+  async runPipeline(action = 'all') {
+    return this.post('/intelligence/pipeline/run', { action });
+  }
+
+  async initializeIntelligence() {
+    return this.post('/intelligence/initialize');
+  }
+}
+
+export const intelligenceService = new IntelligenceService();
