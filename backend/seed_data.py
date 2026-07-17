@@ -109,10 +109,45 @@ def fetch_fred_data(start_date: datetime, end_date: datetime) -> pd.Series:
         return pd.Series(dtype=float)
 
 def generate_market_data() -> list:
-    # 1. Fetch real-world series
-    start_date = datetime(2023, 1, 1)
-    end_date = datetime.now()
+    # Load PP prices from Book2.xlsx to determine start/end dates
+    excel_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "Book2.xlsx"))
+    excel_series = pd.Series(dtype=float)
+    start_date = datetime(2023, 3, 1)
+    end_date = datetime(2026, 7, 14)
     
+    try:
+        excel_df = pd.read_excel(excel_path, sheet_name='Sheet1', skiprows=2)
+        excel_df.columns = ['Date', 'Price']
+        excel_df = excel_df[excel_df['Date'].notna()]
+        excel_df = excel_df[excel_df['Date'] != 'AssessDate']
+        
+        def parse_excel_date(val):
+            try:
+                val = float(val)
+                return (datetime(1899, 12, 30) + timedelta(days=val)).date()
+            except Exception:
+                try:
+                    return pd.to_datetime(val).date()
+                except Exception:
+                    return None
+                    
+        excel_df['Date'] = excel_df['Date'].apply(parse_excel_date)
+        excel_df['Price'] = pd.to_numeric(excel_df['Price'], errors='coerce')
+        excel_df = excel_df.dropna()
+        
+        excel_series = pd.Series(data=excel_df['Price'].values, index=excel_df['Date'].values, name="price_pp")
+        excel_series = excel_series.groupby(excel_series.index).first()
+        
+        if not excel_series.empty:
+            min_date = excel_df['Date'].min()
+            max_date = excel_df['Date'].max()
+            start_date = datetime(min_date.year, min_date.month, min_date.day)
+            end_date = datetime(max_date.year, max_date.month, max_date.day)
+            logger.info(f"Loaded {len(excel_series)} PP prices from Book2.xlsx. Date range: {start_date.date()} to {end_date.date()}")
+    except Exception as e:
+        logger.error(f"Error loading PP prices from Book2.xlsx: {e}")
+
+    # Fetch real-world series using exact date range from Excel
     brent_series = fetch_yahoo_finance("BZ=F", start_date, end_date)
     vnd_series = fetch_yahoo_finance("VND=X", start_date, end_date)
     cny_series = fetch_yahoo_finance("CNY=X", start_date, end_date)
@@ -164,35 +199,6 @@ def generate_market_data() -> list:
             idx_val = 200.0 + 1.5 * b + rw_resin
             resin_vals.append(round(max(150.0, idx_val), 2))
         df["price_resin_idx"] = resin_vals
-        
-    # Load PP prices from Book2.xlsx
-    excel_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "Book2.xlsx"))
-    excel_series = pd.Series(dtype=float)
-    try:
-        excel_df = pd.read_excel(excel_path, sheet_name='Sheet1', skiprows=2)
-        excel_df.columns = ['Date', 'Price']
-        excel_df = excel_df[excel_df['Date'].notna()]
-        excel_df = excel_df[excel_df['Date'] != 'AssessDate']
-        
-        def parse_excel_date(val):
-            try:
-                val = float(val)
-                return (datetime(1899, 12, 30) + timedelta(days=val)).date()
-            except Exception:
-                try:
-                    return pd.to_datetime(val).date()
-                except Exception:
-                    return None
-                    
-        excel_df['Date'] = excel_df['Date'].apply(parse_excel_date)
-        excel_df['Price'] = pd.to_numeric(excel_df['Price'], errors='coerce')
-        excel_df = excel_df.dropna()
-        
-        excel_series = pd.Series(data=excel_df['Price'].values, index=excel_df['Date'].values, name="price_pp")
-        excel_series = excel_series.groupby(excel_series.index).first()
-        logger.info(f"Loaded {len(excel_series)} PP prices from Book2.xlsx")
-    except Exception as e:
-        logger.error(f"Error loading PP prices from Book2.xlsx: {e}")
 
     # Merge excel_series
     if not excel_series.empty:
