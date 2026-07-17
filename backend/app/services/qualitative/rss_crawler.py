@@ -24,12 +24,13 @@ DEFAULT_FEEDS = [
     "https://feeds.content.dowjones.io/public/rss/mw_realtimeheadlines",  # MarketWatch
     "https://www.cnbc.com/id/10000664/device/rss/rss.html",   # CNBC Finance
     "https://feeds.reuters.com/reuters/businessNews",           # Reuters Business
+    "https://splash247.com/feed/",                            # Splash247 Shipping
     # EIA (U.S. Energy Information Administration)
     "https://www.eia.gov/rss/todayinenergy.xml",
     "https://www.eia.gov/petroleum/gasdiesel/includes/gas_diesel_rss.xml",
     "https://www.eia.gov/rss/press_rss.xml",
     # Vietnamese Sources (verified active)
-    "https://cafef.vn/kinh-te-vi-mo-dau-tu.rss",
+    "https://vneconomy.vn/rss/kinh-te-vi-mo.rss",             # VnEconomy Macro (replacement for broken CafeF RSS)
     "https://cafef.vn/thi-truong.rss",
     "https://vnexpress.net/rss/kinh-doanh.rss",
     "https://tuoitre.vn/rss/kinh-te.rss",

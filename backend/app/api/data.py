@@ -457,7 +457,7 @@ def get_market_snapshot(db: Session = Depends(get_db)):
         "sources": {
             "price_brent": "FRED (Federal Reserve Economic Data) - Series DCOILBRENTEU. Fallback: yfinance (BZ=F)",
             "price_naphtha": "FRED (Federal Reserve Economic Data) - Series WPU0551. Fallback: Brent proxy (Brent * 7.395)",
-            "price_pp": "Sina Finance - Dalian Commodity Exchange (DCE) PP Futures Main Contract (PP0). Converted from CNY to USD.",
+            "price_pp": "PP Raffia CFR FE Asia (Sample Excel Data).",
             "price_pe": "Sina Finance - Dalian Commodity Exchange (DCE) LLDPE Futures Main Contract (L0) as PE proxy. Converted from CNY to USD.",
             "price_pvc": "Sina Finance - Dalian Commodity Exchange (DCE) PVC Futures Main Contract (V0). Converted from CNY to USD.",
             "freight_index": "yfinance - Breakwave Dry Bulk Shipping ETF (BDRY) as Baltic Dry Index (BDI) proxy. Scaled x150 for USD/FEU benchmark.",
@@ -465,7 +465,7 @@ def get_market_snapshot(db: Session = Depends(get_db)):
             "usd_cny": "Exchange Rate API (open.er-api.com). Fallback: yfinance (USDCNY=X)"
         },
         "disclaimers": {
-            "resins": "Giá PP/PE/PVC được lấy từ sàn giao dịch tương lai Đại Liên (DCE) nội địa Trung Quốc. Giá này phản ánh xu hướng tương lai nội địa TQ, KHONG phải giá spot CFR SE Asia thực tế (thường cao hơn 50-150 USD/tấn do premium nhập khẩu và chi phí logistics).",
+            "resins": "Giá PP là giá CFR FE Asia thực tế được nhập khẩu từ dữ liệu Excel mẫu. Giá PE/PVC được lấy từ sàn giao dịch tương lai Đại Liên (DCE) nội địa Trung Quốc. Giá này phản ánh xu hướng tương lai nội địa TQ, KHONG phải giá spot CFR SE Asia thực tế (thường cao hơn 50-150 USD/tấn do premium nhập khẩu và chi phí logistics).",
             "freight": "Chỉ số cước vận tải được tính toán dựa trên mã chứng chỉ quỹ BDRY (theo dõi chỉ số Baltic Dry Index - cước tàu rời). Đây là chỉ số phản ánh xu hướng giá cước logistics toàn cầu, không phải báo giá FCL container trực tiếp của các hãng tàu lớn (Maersk, CMA CGM...).",
             "brent": "Dữ liệu Brent được đồng bộ trực tiếp từ Ngân hàng Dự trữ Liên bang St. Louis (FRED) với độ trễ từ 1-2 ngày làm việc.",
             "fx": "Tỷ giá hối đoái được cập nhật theo giờ hành chính thông qua dịch vụ API tỷ giá mở. Tỷ giá nội bộ giao dịch thực tế có thể chênh lệch nhẹ tùy thuộc ngân hàng liên kết."

@@ -165,6 +165,43 @@ def generate_market_data() -> list:
             resin_vals.append(round(max(150.0, idx_val), 2))
         df["price_resin_idx"] = resin_vals
         
+    # Load PP prices from Book2.xlsx
+    excel_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "Book2.xlsx"))
+    excel_series = pd.Series(dtype=float)
+    try:
+        excel_df = pd.read_excel(excel_path, sheet_name='Sheet1', skiprows=2)
+        excel_df.columns = ['Date', 'Price']
+        excel_df = excel_df[excel_df['Date'].notna()]
+        excel_df = excel_df[excel_df['Date'] != 'AssessDate']
+        
+        def parse_excel_date(val):
+            try:
+                val = float(val)
+                return (datetime(1899, 12, 30) + timedelta(days=val)).date()
+            except Exception:
+                try:
+                    return pd.to_datetime(val).date()
+                except Exception:
+                    return None
+                    
+        excel_df['Date'] = excel_df['Date'].apply(parse_excel_date)
+        excel_df['Price'] = pd.to_numeric(excel_df['Price'], errors='coerce')
+        excel_df = excel_df.dropna()
+        
+        excel_series = pd.Series(data=excel_df['Price'].values, index=excel_df['Date'].values, name="price_pp")
+        excel_series = excel_series.groupby(excel_series.index).first()
+        logger.info(f"Loaded {len(excel_series)} PP prices from Book2.xlsx")
+    except Exception as e:
+        logger.error(f"Error loading PP prices from Book2.xlsx: {e}")
+
+    # Merge excel_series
+    if not excel_series.empty:
+        df = df.join(excel_series, how="left")
+        df["price_pp"] = df["price_pp"].ffill().bfill()
+    else:
+        logger.warning("Using fallback simulated PP prices because Excel data is missing.")
+        df["price_pp"] = 960.0
+
     # 3. Simulate dependent variables based on real Brent crude and exchange rates
     np.random.seed(42)
     random.seed(42)
@@ -178,11 +215,10 @@ def generate_market_data() -> list:
         freights.append(max(1000.0, min(2500.0, freights[-1] + np.random.normal(0, 20.0))))
     df["freight_index"] = freights
     
-    # PP, PE & PVC Prices: strongly correlated with Brent/Naphtha + Q2/Q4 seasonality + random walk
+    # PE & PVC Prices: strongly correlated with Brent/Naphtha + Q2/Q4 seasonality + random walk
     rw_pp = 0.0
     rw_pe = 0.0
     rw_pvc = 0.0
-    pp_prices = []
     pe_prices = []
     pvc_prices = []
 
@@ -190,32 +226,37 @@ def generate_market_data() -> list:
         day_of_year = date_val.timetuple().tm_yday
 
         # Random walks for trend drift
-        rw_pp = rw_pp + 0.015 * (0.0 - rw_pp) + np.random.normal(0, 5.0)
         rw_pe = rw_pe + 0.015 * (0.0 - rw_pe) + np.random.normal(0, 5.0)
         rw_pvc = rw_pvc + 0.015 * (0.0 - rw_pvc) + np.random.normal(0, 5.0)
 
         # Seasonality component (peaks in Q2/Q4, i.e., around May and November)
-        seasonal_pp = 30.0 * np.sin(4.0 * np.pi * (day_of_year - 80.0) / 365.25)
         seasonal_pe = 32.0 * np.sin(4.0 * np.pi * (day_of_year - 80.0) / 365.25)
         seasonal_pvc = 28.0 * np.sin(4.0 * np.pi * (day_of_year - 80.0) / 365.25)
 
         # Correlation shift based on real Brent and Naphtha costs
-        corr_pp = 0.18 * (row["price_naphtha"] - 600.0)
         corr_pe = 0.20 * (row["price_naphtha"] - 600.0)
         corr_pvc = 0.16 * (row["price_naphtha"] - 600.0)
 
         # Calculate final price
-        price_pp = 960.0 + rw_pp + seasonal_pp + corr_pp
         price_pe = 1010.0 + rw_pe + seasonal_pe + corr_pe
         price_pvc = 700.0 + rw_pvc + seasonal_pvc + corr_pvc + 2.8 * row["price_brent"] + 0.3 * row["price_naphtha"] + 0.03 * row["freight_index"]
 
-        pp_prices.append(max(700.0, round(price_pp, 2)))
         pe_prices.append(max(750.0, round(price_pe, 2)))
         pvc_prices.append(max(400.0, round(price_pvc, 2)))
 
-    df["price_pp"] = pp_prices
     df["price_pe"] = pe_prices
     df["price_pvc"] = pvc_prices
+
+    # Fallback for PP if Excel is empty
+    if excel_series.empty:
+        pp_prices = []
+        for i, (date_val, row) in enumerate(df.iterrows()):
+            rw_pp = rw_pp + 0.015 * (0.0 - rw_pp) + np.random.normal(0, 5.0)
+            seasonal_pp = 30.0 * np.sin(4.0 * np.pi * (date_val.timetuple().tm_yday - 80.0) / 365.25)
+            corr_pp = 0.18 * (row["price_naphtha"] - 600.0)
+            price_pp = 960.0 + rw_pp + seasonal_pp + corr_pp
+            pp_prices.append(max(700.0, round(price_pp, 2)))
+        df["price_pp"] = pp_prices
     
     # 4. Convert dataframe rows into SQLAlchemy objects
     records = []

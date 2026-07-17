@@ -90,13 +90,13 @@ def test_forecasting():
     # 6. Test Scenario Simulation
     print("\nTesting Scenario Simulations...")
     scenarios = run_standard_scenarios("pp", steps=steps)
-    print(f"Base scenario forecast count: {len(scenarios['base'])}")
-    print(f"Bull scenario forecast count: {len(scenarios['bull'])}")
-    print(f"Bear scenario forecast count: {len(scenarios['bear'])}")
+    print(f"Base scenario forecast count: {len(scenarios['base']['forecast'])}")
+    print(f"Bull scenario forecast count: {len(scenarios['bull']['forecast'])}")
+    print(f"Bear scenario forecast count: {len(scenarios['bear']['forecast'])}")
     
     # Inspect first and last elements of base, bull, bear
-    base_0, bull_0, bear_0 = scenarios['base'][0], scenarios['bull'][0], scenarios['bear'][0]
-    base_last, bull_last, bear_last = scenarios['base'][-1], scenarios['bull'][-1], scenarios['bear'][-1]
+    base_0, bull_0, bear_0 = scenarios['base']['forecast'][0], scenarios['bull']['forecast'][0], scenarios['bear']['forecast'][0]
+    base_last, bull_last, bear_last = scenarios['base']['forecast'][-1], scenarios['bull']['forecast'][-1], scenarios['bear']['forecast'][-1]
     
     print(f"Step 1 prices -> Base: {base_0['price']}, Bull: {bull_0['price']}, Bear: {bear_0['price']}")
     print(f"Step 30 prices -> Base: {base_last['price']}, Bull: {bull_last['price']}, Bear: {bear_last['price']}")

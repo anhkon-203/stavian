@@ -702,6 +702,106 @@ def run_signal_ingestion(db=None) -> Dict:
             db.close()
 
 
+async def _fetch_news_async() -> List['RawSignal']:
+    """Fetch news from scrapers and convert to RawSignal format."""
+    from app.services.external_data.news_scraper import NewsAggregator
+    
+    aggregator = NewsAggregator()
+    news_items = await aggregator.fetch_all()
+    
+    signals = []
+    for item in news_items:
+        # Create raw signal with source info
+        signal = RawSignal(
+            source_id=0,
+            signal_type="event",
+            headline=item.title,
+            content=item.summary,
+            source_url=item.url,
+            event_timestamp=item.published_at,
+            location=item.location,
+            region=item.region,
+            tags=item.tags,
+            relevance_score=0.8,
+        )
+        # Store source name for later lookup
+        signal._source_name = item.source
+        signal.raw_data = {
+            "source_display": item.source_display,
+            "category": item.category,
+        }
+        signals.append(signal)
+    
+    return signals
+
+
+async def run_news_ingestion(db=None) -> Dict:
+    """
+    Run news ingestion using web scrapers.
+    Fetches from Vietnamese (CafeF, VnExpress, VietnamBiz) and 
+    International (Reuters, Bloomberg, CNBC) sources.
+    
+    Returns:
+        Dict with ingestion results
+    """
+    db_created = False
+    if db is None:
+        db = SessionLocal()
+        db_created = True
+    
+    try:
+        logger.info("[NewsIngestion] Starting news ingestion pipeline...")
+        
+        # Initialize sources
+        initialize_sources(db)
+        
+        # Create source lookup
+        sources = {s.name: s for s in db.query(SignalSource).all()}
+        
+        # Fetch news asynchronously
+        signals = await _fetch_news_async()
+        
+        # Assign source IDs and mark source relationship
+        saved = 0
+        for signal in signals:
+            # Get source name from the raw signal's raw_data or use a lookup
+            # The source name is stored in raw_data during creation
+            source_name = getattr(signal, '_source_name', None)
+            
+            # Find matching source in DB
+            if source_name and source_name in sources:
+                signal.source_id = sources[source_name].id
+                signal.source = sources[source_name]
+            
+            # Check for duplicates
+            if signal.source_url:
+                exists = db.query(RawSignal).filter(
+                    RawSignal.source_url == signal.source_url
+                ).first()
+                if exists:
+                    continue
+            
+            db.add(signal)
+            saved += 1
+        
+        db.commit()
+        logger.info(f"[NewsIngestion] Completed: {saved} news signals saved")
+        
+        return {
+            "fetched": len(signals),
+            "saved": saved,
+        }
+        
+    except Exception as e:
+        logger.error(f"[NewsIngestion] Error: {e}", exc_info=True)
+        if db_created:
+            db.rollback()
+        return {"error": str(e)}
+    finally:
+        if db_created:
+            db.close()
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     result = run_signal_ingestion()

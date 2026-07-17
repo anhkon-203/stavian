@@ -40,6 +40,7 @@ class InventoryLot(Base):
     quantity_tons = Column(Float, nullable=False)             # so luong nhap ban dau
     quantity_remaining_tons = Column(Float, nullable=False)   # so luong con lai (giam khi ban)
     fob_cost_usd_per_ton = Column(Float, nullable=False)       # gia von FOB cua lo nay
+    fob_cost_vnd_per_ton = Column(Float, nullable=True)        # gia von FOB bang VND
     import_date = Column(Date, nullable=False)
     status = Column(String, nullable=False, default="active")  # "active" | "depleted"
 

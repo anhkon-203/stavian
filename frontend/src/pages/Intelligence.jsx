@@ -280,6 +280,8 @@ function TabFallback() {
 export default function Intelligence({ language = 'vi', activeTab = 'ddp', onTabChange }) {
   const [loading, setLoading] = useState(false);
   const [expandedLot, setExpandedLot] = useState(null);
+  const [initLoading, setInitLoading] = useState(false);
+  const [initMessage, setInitMessage] = useState(null);
 
   // Format Helpers
   const formatNumber = (num) => {
@@ -287,6 +289,58 @@ export default function Intelligence({ language = 'vi', activeTab = 'ddp', onTab
     const parsed = typeof num === 'number' ? num : parseFloat(num);
     if (isNaN(parsed)) return '0';
     return parsed.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  };
+
+  // Initialize intelligence data
+  const handleInitialize = async () => {
+    setInitLoading(true);
+    setInitMessage(null);
+    try {
+      const response = await fetch('http://localhost:8000/api/intelligence/initialize', {
+        method: 'POST',
+      });
+      const data = await response.json();
+      setInitMessage({
+        type: 'success',
+        text: language === 'vi' 
+          ? `Đã khởi tạo ${data.sources_initialized} nguồn và ${data.hotspots_initialized} điểm nóng`
+          : `Initialized ${data.sources_initialized} sources and ${data.hotspots_initialized} hotspots`
+      });
+      setTimeout(() => setInitMessage(null), 5000);
+    } catch (error) {
+      setInitMessage({
+        type: 'error',
+        text: language === 'vi' ? 'Lỗi khởi tạo' : 'Initialization error'
+      });
+    } finally {
+      setInitLoading(false);
+    }
+  };
+
+  // Fetch news
+  const handleFetchNews = async () => {
+    setInitLoading(true);
+    setInitMessage(null);
+    try {
+      const response = await fetch('http://localhost:8000/api/intelligence/news/ingest', {
+        method: 'POST',
+      });
+      const data = await response.json();
+      setInitMessage({
+        type: 'success',
+        text: language === 'vi'
+          ? `Đã fetch ${data.saved} tin tức mới`
+          : `Fetched ${data.saved} news items`
+      });
+      setTimeout(() => setInitMessage(null), 5000);
+    } catch (error) {
+      setInitMessage({
+        type: 'error',
+        text: language === 'vi' ? 'Lỗi fetch tin tức' : 'News fetch error'
+      });
+    } finally {
+      setInitLoading(false);
+    }
   };
 
   const TabButton = ({ id, icon: Icon, labelVi, labelEn }) => (
@@ -334,6 +388,45 @@ export default function Intelligence({ language = 'vi', activeTab = 'ddp', onTab
             </span>
           </div>
         </div>
+
+        {/* Action Buttons */}
+        <div className="flex flex-wrap items-center gap-2 mt-4">
+          <button
+            onClick={handleInitialize}
+            disabled={initLoading}
+            className="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-xl hover:bg-indigo-700 transition-colors disabled:opacity-50 flex items-center gap-2"
+          >
+            {initLoading ? (
+              <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+            ) : (
+              <Database className="h-4 w-4" />
+            )}
+            {language === 'vi' ? 'Khởi Tạo' : 'Initialize'}
+          </button>
+          <button
+            onClick={handleFetchNews}
+            disabled={initLoading}
+            className="px-4 py-2 bg-green-600 text-white text-xs font-bold rounded-xl hover:bg-green-700 transition-colors disabled:opacity-50 flex items-center gap-2"
+          >
+            {initLoading ? (
+              <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+            ) : (
+              <RefreshCw className="h-4 w-4" />
+            )}
+            {language === 'vi' ? 'Fetch Tin Tức' : 'Fetch News'}
+          </button>
+          
+          {/* Status Message */}
+          {initMessage && (
+            <div className={`px-4 py-2 rounded-xl text-xs font-medium ${
+              initMessage.type === 'success' 
+                ? 'bg-green-100 text-green-700 border border-green-200' 
+                : 'bg-red-100 text-red-700 border border-red-200'
+            }`}>
+              {initMessage.text}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Tabs */}
@@ -344,7 +437,6 @@ export default function Intelligence({ language = 'vi', activeTab = 'ddp', onTab
         <TabButton id="inventory" icon={Box} labelVi="Tồn Kho" labelEn="Inventory" />
         <TabButton id="news" icon={FileText} labelVi="Tin Tức & Báo Cáo" labelEn="News & Reports" />
         <TabButton id="chat" icon={Bot} labelVi="Trợ Lý AI" labelEn="AI Chat" />
-        <TabButton id="data-lake" icon={Database} labelVi="Data Lake" labelEn="Data Lake" />
         {/* Intelligence Platform v2.0 */}
         <TabButton id="signals" icon={Activity} labelVi="Tín Hiệu" labelEn="Signals" />
         <TabButton id="hotspots" icon={MapPin} labelVi="Điểm Nóng" labelEn="Hotspots" />

@@ -14,6 +14,7 @@ import os
 import logging
 from datetime import date, datetime
 from pathlib import Path
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -27,7 +28,7 @@ from app.repositories.freight_repository import (
 from app.models.freight_schema import FreightRoute, FreightRateSnapshot
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/freight", tags=["freight"])
+router = APIRouter(tags=["freight"])
 
 STATE_FILE = Path(__file__).resolve().parent.parent.parent / "state" / "yqn_state.json"
 
@@ -70,11 +71,24 @@ def status():
 
 
 @router.get("/routes")
-def list_routes(db: Session = Depends(get_db),
-                active_only: bool = Query(True, description="Chỉ trả về route active")):
+def list_routes(
+    origin_warehouse_code: Optional[str] = Query(None, description="Mã kho nguồn"),
+    destination_country: Optional[str] = Query(None, description="Quốc gia đích"),
+    active_only: bool = Query(True, description="Chỉ trả về route active"),
+    db: Session = Depends(get_db)
+):
     repo = FreightRouteRepository(db)
     snap_repo = FreightRateSnapshotRepository(db)
-    routes = repo.list_active() if active_only else db.query(FreightRoute).all()
+    
+    query = db.query(FreightRoute)
+    if active_only:
+        query = query.filter(FreightRoute.is_active == True)
+    if origin_warehouse_code:
+        query = query.filter(FreightRoute.origin_warehouse_code == origin_warehouse_code)
+    if destination_country:
+        query = query.filter(FreightRoute.destination_country == destination_country)
+        
+    routes = query.all()
     out = []
     for r in routes:
         last_snap = snap_repo.get_latest_for_route(r.id)
@@ -86,6 +100,8 @@ def list_routes(db: Session = Depends(get_db),
             "origin_port_code": r.origin_port_code,
             "destination_port_code": r.destination_port_code,
             "provider": r.provider,
+            "multiplier": r.multiplier,
+            "manual_rate_override_usd_per_feu": r.manual_rate_override_usd_per_feu,
             "is_active": r.is_active,
             "last_snapshot": (
                 {
@@ -95,4 +111,52 @@ def list_routes(db: Session = Depends(get_db),
                 if last_snap else None
             ),
         })
-    return {"count": len(out), "routes": out}
+    return out
+
+
+@router.get("/rates")
+def list_rates(
+    origin_warehouse_code: Optional[str] = Query(None, description="Mã kho nguồn"),
+    destination_country: Optional[str] = Query(None, description="Quốc gia đích"),
+    start_date: Optional[str] = Query(None, description="Ngày bắt đầu (YYYY-MM-DD)"),
+    end_date: Optional[str] = Query(None, description="Ngày kết thúc (YYYY-MM-DD)"),
+    db: Session = Depends(get_db)
+):
+    query = db.query(FreightRateSnapshot).join(FreightRoute)
+    
+    if origin_warehouse_code:
+        query = query.filter(FreightRoute.origin_warehouse_code == origin_warehouse_code)
+    if destination_country:
+        query = query.filter(FreightRoute.destination_country == destination_country)
+        
+    if start_date:
+        try:
+            sd = datetime.strptime(start_date, "%Y-%m-%d").date()
+            query = query.filter(FreightRateSnapshot.snapshot_date >= sd)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="start_date must be in YYYY-MM-DD format")
+            
+    if end_date:
+        try:
+            ed = datetime.strptime(end_date, "%Y-%m-%d").date()
+            query = query.filter(FreightRateSnapshot.snapshot_date <= ed)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="end_date must be in YYYY-MM-DD format")
+            
+    snapshots = query.order_by(FreightRateSnapshot.snapshot_date.desc()).all()
+    
+    out = []
+    for s in snapshots:
+        route = db.query(FreightRoute).filter(FreightRoute.id == s.route_id).first()
+        out.append({
+            "id": s.id,
+            "route_id": s.route_id,
+            "origin_warehouse_code": route.origin_warehouse_code if route else None,
+            "destination_country": route.destination_country if route else None,
+            "multiplier": route.multiplier if route else 0.0,
+            "snapshot_date": s.snapshot_date.isoformat(),
+            "provider": s.provider,
+            "bdry_index_value": s.bdry_index_value,
+            "computed_rate_usd_per_feu": s.computed_rate_usd_per_feu,
+        })
+    return out

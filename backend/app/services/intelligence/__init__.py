@@ -12,6 +12,7 @@ from app.services.intelligence.signal_fetcher import (
     SignalFetcher,
     SignalSources,
     run_signal_ingestion,
+    run_news_ingestion,
     initialize_sources,
     initialize_hotspots,
 )

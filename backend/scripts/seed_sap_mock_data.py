@@ -36,20 +36,20 @@ SKUS = [
     {"sku_code": "PVC-P440", "commodity": "pvc", "grade_name": "PVC Paste Resin P440", "description": "Paste resin grade PVC"},
 ]
 
-# lot_number, sku_code, warehouse_code, quantity_tons, fob_cost_usd_per_ton, import_date
+# lot_number, sku_code, warehouse_code, quantity_tons, fob_cost_usd_per_ton, fob_cost_vnd_per_ton, import_date
 INVENTORY_LOTS = [
-    ("LOT-PPJ340-01", "PP-J340-HOMO", "HCM01", 500.0, 890.0, date(2026, 5, 10)),
-    ("LOT-PPJ340-02", "PP-J340-HOMO", "HPH01", 300.0, 905.0, date(2026, 6, 15)),
-    ("LOT-PPK490-01", "PP-K490-COPO", "HCM01", 400.0, 950.0, date(2026, 5, 20)),
-    ("LOT-PPK490-02", "PP-K490-COPO", "HPH01", 250.0, 965.0, date(2026, 6, 25)),
-    ("LOT-PE2426-01", "PE-2426H-LD", "HCM01", 350.0, 870.0, date(2026, 5, 5)),
-    ("LOT-PE2426-02", "PE-2426H-LD", "HPH01", 200.0, 885.0, date(2026, 6, 10)),
-    ("LOT-PE5502-01", "PE-5502-HD", "HCM01", 450.0, 860.0, date(2026, 5, 15)),
-    ("LOT-PE5502-02", "PE-5502-HD", "HPH01", 300.0, 875.0, date(2026, 6, 20)),
-    ("LOT-PVCSG5-01", "PVC-SG5", "HCM01", 600.0, 780.0, date(2026, 5, 1)),
-    ("LOT-PVCSG5-02", "PVC-SG5", "HPH01", 400.0, 795.0, date(2026, 6, 5)),
-    ("LOT-PVCP440-01", "PVC-P440", "HCM01", 250.0, 820.0, date(2026, 5, 25)),
-    ("LOT-PVCP440-02", "PVC-P440", "HPH01", 150.0, 835.0, date(2026, 6, 30)),
+    ("LOT-PPJ340-01", "PP-J340-HOMO", "HCM01", 500.0, 890.0, 22606000.0, date(2026, 5, 10)),
+    ("LOT-PPJ340-02", "PP-J340-HOMO", "HPH01", 300.0, 905.0, 22987000.0, date(2026, 6, 15)),
+    ("LOT-PPK490-01", "PP-K490-COPO", "HCM01", 400.0, 950.0, 24130000.0, date(2026, 5, 20)),
+    ("LOT-PPK490-02", "PP-K490-COPO", "HPH01", 250.0, 965.0, 24511000.0, date(2026, 6, 25)),
+    ("LOT-PE2426-01", "PE-2426H-LD", "HCM01", 350.0, 870.0, 22098000.0, date(2026, 5, 5)),
+    ("LOT-PE2426-02", "PE-2426H-LD", "HPH01", 200.0, 885.0, 22479000.0, date(2026, 6, 10)),
+    ("LOT-PE5502-01", "PE-5502-HD", "HCM01", 450.0, 860.0, 21844000.0, date(2026, 5, 15)),
+    ("LOT-PE5502-02", "PE-5502-HD", "HPH01", 300.0, 875.0, 22225000.0, date(2026, 6, 20)),
+    ("LOT-PVCSG5-01", "PVC-SG5", "HCM01", 600.0, 780.0, 19812000.0, date(2026, 5, 1)),
+    ("LOT-PVCSG5-02", "PVC-SG5", "HPH01", 400.0, 795.0, 20193000.0, date(2026, 6, 5)),
+    ("LOT-PVCP440-01", "PVC-P440", "HCM01", 250.0, 820.0, 20828000.0, date(2026, 5, 25)),
+    ("LOT-PVCP440-02", "PVC-P440", "HPH01", 150.0, 835.0, 21209000.0, date(2026, 6, 30)),
 ]
 
 # contract_number, sku_code, supplier_name, contract_price_usd_per_ton, quantity_tons, start_date, end_date
@@ -114,7 +114,7 @@ def seed_inventory_lots(db):
     skus = _sku_map(db)
     warehouses = _warehouse_map(db)
     inserted = 0
-    for lot_number, sku_code, wh_code, qty, fob, import_date in INVENTORY_LOTS:
+    for lot_number, sku_code, wh_code, qty, fob_usd, fob_vnd, import_date in INVENTORY_LOTS:
         if db.query(InventoryLot).filter(InventoryLot.lot_number == lot_number).first():
             continue
         db.add(InventoryLot(
@@ -123,7 +123,8 @@ def seed_inventory_lots(db):
             warehouse_id=warehouses[wh_code],
             quantity_tons=qty,
             quantity_remaining_tons=qty,
-            fob_cost_usd_per_ton=fob,
+            fob_cost_usd_per_ton=fob_usd,
+            fob_cost_vnd_per_ton=fob_vnd,
             import_date=import_date,
             status="active",
         ))

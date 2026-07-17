@@ -23,7 +23,8 @@ import {
   BarChart3,
   ChevronDown,
   ChevronUp,
-  MapPin
+  MapPin,
+  AlertCircle
 } from 'lucide-react';
 import { intelligenceService } from '../../services/api';
 
@@ -31,6 +32,7 @@ const BriefTab = ({ language = 'vi' }) => {
   const [brief, setBrief] = useState(null);
   const [briefHistory, setBriefHistory] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [selectedDate, setSelectedDate] = useState(null);
   const [expanded, setExpanded] = useState({
     bullish: true,
@@ -44,16 +46,20 @@ const BriefTab = ({ language = 'vi' }) => {
 
   const loadBrief = async () => {
     setLoading(true);
+    setError(null);
     try {
       const [latestBrief, history] = await Promise.all([
-        intelligenceService.getLatestBrief(language),
-        intelligenceService.getBriefHistory(7, language),
+        intelligenceService.getLatestBrief(language).catch(() => null),
+        intelligenceService.getBriefHistory(7, language).catch(() => []),
       ]);
       
       setBrief(latestBrief);
-      setBriefHistory(history);
-    } catch (error) {
-      console.error('Failed to load brief:', error);
+      setBriefHistory(Array.isArray(history) ? history : []);
+    } catch (err) {
+      console.error('Failed to load brief:', err);
+      setError(err.message || 'Failed to load data');
+      setBrief(null);
+      setBriefHistory([]);
     } finally {
       setLoading(false);
     }
@@ -61,12 +67,14 @@ const BriefTab = ({ language = 'vi' }) => {
 
   const loadBriefForDate = async (date) => {
     setLoading(true);
+    setError(null);
     try {
-      const briefData = await intelligenceService.getBrief(date, language);
+      const briefData = await intelligenceService.getBrief(date, language).catch(() => null);
       setBrief(briefData);
       setSelectedDate(date);
-    } catch (error) {
-      console.error('Failed to load brief for date:', error);
+    } catch (err) {
+      console.error('Failed to load brief for date:', err);
+      setError(err.message || 'Failed to load data');
     } finally {
       setLoading(false);
     }
@@ -170,11 +178,65 @@ const BriefTab = ({ language = 'vi' }) => {
     );
   }
 
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-2xl font-bold text-gray-900">{t.title}</h2>
+            <p className="text-gray-500 mt-1">{t.subtitle}</p>
+          </div>
+          <button
+            onClick={loadBrief}
+            className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            <RefreshCw className="w-4 h-4" />
+            {t.refresh}
+          </button>
+        </div>
+        
+        <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-center">
+          <AlertCircle className="w-12 h-12 text-red-400 mx-auto mb-3" />
+          <h3 className="text-lg font-semibold text-red-800 mb-2">Unable to Load Brief</h3>
+          <p className="text-sm text-red-600 mb-4">{error}</p>
+          <button
+            onClick={loadBrief}
+            className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
+          >
+            Try Again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!brief) {
     return (
-      <div className="text-center py-12 bg-white border border-gray-200 rounded-xl">
-        <FileText className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-        <p className="text-gray-500">{t.noBrief}</p>
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-2xl font-bold text-gray-900">{t.title}</h2>
+            <p className="text-gray-500 mt-1">{t.subtitle}</p>
+          </div>
+          <button
+            onClick={loadBrief}
+            className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            <RefreshCw className="w-4 h-4" />
+            {t.refresh}
+          </button>
+        </div>
+        
+        <div className="text-center py-12 bg-white border border-gray-200 rounded-xl">
+          <FileText className="w-12 h-12 text-gray-300 mx-auto mb-4" />
+          <p className="text-gray-500">{t.noBrief}</p>
+          <button
+            onClick={loadBrief}
+            className="mt-4 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
+          >
+            Generate Brief
+          </button>
+        </div>
       </div>
     );
   }
@@ -218,7 +280,7 @@ const BriefTab = ({ language = 'vi' }) => {
               <BarChart3 className="w-5 h-5" />
             </div>
           </div>
-          <div className="text-2xl font-bold text-gray-900">{brief.totalSignalsProcessed}</div>
+          <div className="text-2xl font-bold text-gray-900">{brief?.total_signals_processed || 0}</div>
         </div>
 
         <div className="bg-white border border-gray-200 rounded-xl p-4">
@@ -228,7 +290,7 @@ const BriefTab = ({ language = 'vi' }) => {
               <CheckCircle className="w-5 h-5" />
             </div>
           </div>
-          <div className="text-2xl font-bold text-gray-900">{brief.corroboratedEvents}</div>
+          <div className="text-2xl font-bold text-gray-900">{brief?.corroborated_events || 0}</div>
         </div>
 
         <div className="bg-white border border-gray-200 rounded-xl p-4">
@@ -239,7 +301,7 @@ const BriefTab = ({ language = 'vi' }) => {
             </div>
           </div>
           <div className="text-2xl font-bold text-gray-900">
-            {(brief.corroborationRate * 100).toFixed(0)}%
+            {((brief?.corroboration_rate || 0) * 100).toFixed(0)}%
           </div>
         </div>
 
@@ -251,22 +313,22 @@ const BriefTab = ({ language = 'vi' }) => {
             </div>
           </div>
           <div className="text-2xl font-bold text-gray-900">
-            {brief.recommendationConfidence ? `${(brief.recommendationConfidence * 100).toFixed(0)}%` : '—'}
+            {brief?.recommendation_confidence ? `${(brief.recommendation_confidence * 100).toFixed(0)}%` : '—'}
           </div>
         </div>
       </div>
 
       {/* Recommendation Card */}
-      <div className={`border-2 rounded-xl p-6 ${getRecommendationColor(brief.recommendation)}`}>
+      <div className={`border-2 rounded-xl p-6 ${getRecommendationColor(brief?.recommendation)}`}>
         <div className="flex items-center gap-4">
           <div className="p-4 bg-white rounded-full">
-            {getRecommendationIcon(brief.recommendation)}
+            {getRecommendationIcon(brief?.recommendation)}
           </div>
           <div className="flex-1">
             <div className="text-sm font-medium opacity-75 mb-1">{t.recommendation}</div>
-            <div className="text-3xl font-bold">{brief.recommendation}</div>
-            {brief.recommendationRationale && (
-              <p className="mt-2 text-sm opacity-80">{brief.recommendationRationale}</p>
+            <div className="text-3xl font-bold">{brief?.recommendation || 'N/A'}</div>
+            {brief?.recommendation_rationale && (
+              <p className="mt-2 text-sm opacity-80">{brief.recommendation_rationale}</p>
             )}
           </div>
         </div>
@@ -279,12 +341,12 @@ const BriefTab = ({ language = 'vi' }) => {
           {t.executive}
         </h3>
         <div className="prose prose-sm max-w-none">
-          <p className="text-gray-700 whitespace-pre-line">{brief.executiveSummary}</p>
+          <p className="text-gray-700 whitespace-pre-line">{brief?.executive_summary || 'No summary available.'}</p>
         </div>
       </div>
 
       {/* Price Indicators */}
-      {brief.priceIndicators && (
+      {brief?.price_indicators && (
         <div className="bg-white border border-gray-200 rounded-xl p-6">
           <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
             <BarChart3 className="w-5 h-5 text-green-600" />
@@ -294,44 +356,44 @@ const BriefTab = ({ language = 'vi' }) => {
             <div>
               <div className="text-sm text-gray-500">Brent Crude</div>
               <div className="text-xl font-bold text-gray-900">
-                ${brief.priceIndicators.brent?.toFixed(2) || '—'}
+                ${brief?.price_indicators?.brent?.toFixed(2) || '—'}
               </div>
-              {brief.priceIndicatorsChange?.price_brent && (
+              {brief?.price_indicators_change?.price_brent && (
                 <div className="text-sm">
-                  {formatPriceChange(brief.priceIndicatorsChange.price_brent)}
+                  {formatPriceChange(brief.price_indicators_change.price_brent)}
                 </div>
               )}
             </div>
             <div>
               <div className="text-sm text-gray-500">Naphtha</div>
               <div className="text-xl font-bold text-gray-900">
-                ${brief.priceIndicators.naphtha?.toFixed(2) || '—'}
+                ${brief?.price_indicators?.naphtha?.toFixed(2) || '—'}
               </div>
-              {brief.priceIndicatorsChange?.price_naphtha && (
+              {brief?.price_indicators_change?.price_naphtha && (
                 <div className="text-sm">
-                  {formatPriceChange(brief.priceIndicatorsChange.price_naphtha)}
+                  {formatPriceChange(brief.price_indicators_change.price_naphtha)}
                 </div>
               )}
             </div>
             <div>
               <div className="text-sm text-gray-500">Freight Index</div>
               <div className="text-xl font-bold text-gray-900">
-                ${brief.priceIndicators.freight_index?.toFixed(2) || '—'}
+                ${brief?.price_indicators?.freight_index?.toFixed(2) || '—'}
               </div>
-              {brief.priceIndicatorsChange?.freight_index && (
+              {brief?.price_indicators_change?.freight_index && (
                 <div className="text-sm">
-                  {formatPriceChange(brief.priceIndicatorsChange.freight_index)}
+                  {formatPriceChange(brief.price_indicators_change.freight_index)}
                 </div>
               )}
             </div>
             <div>
               <div className="text-sm text-gray-500">USD/VND</div>
               <div className="text-xl font-bold text-gray-900">
-                {brief.priceIndicators.usd_vnd?.toFixed(0) || '—'}
+                {brief?.price_indicators?.usd_vnd?.toFixed(0) || '—'}
               </div>
-              {brief.priceIndicatorsChange?.usd_vnd && (
+              {brief?.price_indicators_change?.usd_vnd && (
                 <div className="text-sm">
-                  {formatPriceChange(brief.priceIndicatorsChange.usd_vnd)}
+                  {formatPriceChange(brief.price_indicators_change.usd_vnd)}
                 </div>
               )}
             </div>
@@ -350,7 +412,7 @@ const BriefTab = ({ language = 'vi' }) => {
             <div className="flex items-center gap-3">
               <TrendingUp className="w-6 h-6 text-green-600" />
               <span className="font-semibold text-green-800">
-                {t.bullish} ({brief.bullishSignals?.length || 0})
+                {t.bullish} ({(brief?.bullish_signals || []).length})
               </span>
             </div>
             {expanded.bullish ? (
@@ -362,8 +424,8 @@ const BriefTab = ({ language = 'vi' }) => {
           
           {expanded.bullish && (
             <div className="p-4 space-y-3 max-h-96 overflow-y-auto">
-              {brief.bullishSignals?.length > 0 ? (
-                brief.bullishSignals.map((signal, i) => (
+              {(brief?.bullish_signals || []).length > 0 ? (
+                brief.bullish_signals.map((signal, i) => (
                   <SignalItem key={i} signal={signal} type="bullish" t={t} />
                 ))
               ) : (
@@ -382,7 +444,7 @@ const BriefTab = ({ language = 'vi' }) => {
             <div className="flex items-center gap-3">
               <TrendingDown className="w-6 h-6 text-red-600" />
               <span className="font-semibold text-red-800">
-                {t.bearish} ({brief.bearishSignals?.length || 0})
+                {t.bearish} ({(brief?.bearish_signals || []).length})
               </span>
             </div>
             {expanded.bearish ? (
@@ -394,8 +456,8 @@ const BriefTab = ({ language = 'vi' }) => {
           
           {expanded.bearish && (
             <div className="p-4 space-y-3 max-h-96 overflow-y-auto">
-              {brief.bearishSignals?.length > 0 ? (
-                brief.bearishSignals.map((signal, i) => (
+              {(brief?.bearish_signals || []).length > 0 ? (
+                brief.bearish_signals.map((signal, i) => (
                   <SignalItem key={i} signal={signal} type="bearish" t={t} />
                 ))
               ) : (
@@ -407,7 +469,7 @@ const BriefTab = ({ language = 'vi' }) => {
       </div>
 
       {/* Active Hotspots */}
-      {brief.activeHotspots?.length > 0 && (
+      {(brief?.active_hotspots || []).length > 0 && (
         <div className="bg-white border border-orange-200 rounded-xl overflow-hidden">
           <button
             onClick={() => toggleSection('hotspots')}
@@ -416,7 +478,7 @@ const BriefTab = ({ language = 'vi' }) => {
             <div className="flex items-center gap-3">
               <AlertTriangle className="w-6 h-6 text-orange-600" />
               <span className="font-semibold text-orange-800">
-                {t.hotspots} ({brief.activeHotspots.length})
+                {t.hotspots} ({(brief?.active_hotspots || []).length})
               </span>
             </div>
             {expanded.hotspots ? (
@@ -429,23 +491,23 @@ const BriefTab = ({ language = 'vi' }) => {
           {expanded.hotspots && (
             <div className="p-4">
               <div className="grid grid-cols-3 gap-4">
-                {brief.activeHotspots.map((hotspot, i) => (
+                {(brief?.active_hotspots || []).map((hotspot, i) => (
                   <div key={i} className="p-3 bg-orange-50 border border-orange-100 rounded-lg">
-                    <div className="font-medium text-gray-900">{hotspot.displayName}</div>
+                    <div className="font-medium text-gray-900">{hotspot?.display_name || 'Unknown'}</div>
                     <div className="flex items-center gap-2 mt-1">
                       <span className={`px-2 py-0.5 text-xs rounded ${
-                        hotspot.status === 'disrupted' ? 'bg-red-100 text-red-700' :
+                        hotspot?.status === 'disrupted' ? 'bg-red-100 text-red-700' :
                         'bg-orange-100 text-orange-700'
                       }`}>
-                        {hotspot.status}
+                        {hotspot?.status || 'normal'}
                       </span>
                       <span className="text-sm text-gray-600">
-                        Risk: {(hotspot.riskLevel * 100).toFixed(0)}%
+                        Risk: {((hotspot?.risk_level || 0) * 100).toFixed(0)}%
                       </span>
                     </div>
-                    {hotspot.estimatedImpact && (
+                    {hotspot?.estimated_impact && (
                       <div className="text-sm text-orange-700 mt-1">
-                        Impact: +${hotspot.estimatedImpact}/ton
+                        Impact: +${hotspot.estimated_impact}/ton
                       </div>
                     )}
                   </div>
@@ -458,9 +520,9 @@ const BriefTab = ({ language = 'vi' }) => {
 
       {/* Evidence Footer */}
       <div className="text-center text-sm text-gray-500">
-        {t.evidence}: {brief.corroboratedEvents} {t.corroboratedEvents.toLowerCase()} 
+        {t.evidence}: {brief?.corroborated_events || 0} {(t.corroboratedEvents || 'events').toLowerCase()} 
         {' • '}
-        Last updated: {new Date(brief.createdAt).toLocaleString()}
+        Last updated: {brief?.created_at ? new Date(brief.created_at).toLocaleString() : 'N/A'}
       </div>
     </div>
   );
@@ -483,22 +545,22 @@ const SignalItem = ({ signal, type, t }) => {
           )}
         </div>
         <div className="flex-1">
-          <p className="text-sm font-medium text-gray-900 mb-1">{signal.headline}</p>
+          <p className="text-sm font-medium text-gray-900 mb-1">{signal?.headline || 'No headline'}</p>
           <div className="flex flex-wrap gap-2 text-xs text-gray-500">
-            {signal.region && (
+            {signal?.region && (
               <span className="flex items-center gap-1">
                 <MapPin className="w-3 h-3" />
                 {signal.region}
               </span>
             )}
             <span>
-              {t.severity}: {(signal.severity * 100).toFixed(0)}%
+              {t.severity}: {((signal?.severity || 0) * 100).toFixed(0)}%
             </span>
             <span className="font-medium">
-              {signal.priceImpact}
+              {signal?.priceImpact || '—'}
             </span>
           </div>
-          {signal.sources?.length > 0 && (
+          {(signal?.sources || []).length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1">
               {signal.sources.map((source, i) => (
                 <span key={i} className="px-2 py-0.5 bg-white rounded text-xs text-gray-600">

@@ -26,7 +26,6 @@ from app.services.external_data.dce_resin_adapter import DceResinAdapter
 logger = logging.getLogger(__name__)
 
 DCE_SYMBOLS = {
-    "price_pp": "PP0",
     "price_pvc": "V0",
     "price_pe": "L0",
 }
@@ -168,6 +167,47 @@ def sync_today_market_data(db) -> dict:
             values["price_naphtha"] = round(naphtha, 2)
     except Exception as exc:
         errors.append(f"naphtha: {exc}")
+
+    # Lấy giá PP từ Excel Book2.xlsx
+    try:
+        import os
+        import pandas as pd
+        from datetime import datetime, timedelta
+        excel_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "Book2.xlsx"))
+        if os.path.exists(excel_path):
+            excel_df = pd.read_excel(excel_path, sheet_name='Sheet1', skiprows=2)
+            excel_df.columns = ['Date', 'Price']
+            excel_df = excel_df[excel_df['Date'].notna()]
+            excel_df = excel_df[excel_df['Date'] != 'AssessDate']
+            
+            def parse_excel_date(val):
+                try:
+                    val = float(val)
+                    return (datetime(1899, 12, 30) + timedelta(days=val)).date()
+                except Exception:
+                    try:
+                        return pd.to_datetime(val).date()
+                    except Exception:
+                        return None
+                        
+            excel_df['Date'] = excel_df['Date'].apply(parse_excel_date)
+            excel_df['Price'] = pd.to_numeric(excel_df['Price'], errors='coerce')
+            excel_df = excel_df.dropna().sort_values(by='Date')
+            
+            # Lấy giá PP của ngày hôm nay hoặc gần nhất trước đó
+            price_val = None
+            for _, row in excel_df.iterrows():
+                if row['Date'] <= today:
+                    price_val = float(row['Price'])
+                else:
+                    break
+            if price_val:
+                values["price_pp"] = price_val
+                logger.info(f"[ExcelPP] Synced price_pp = {price_val} for {today}")
+        else:
+            logger.warning(f"Excel file not found at {excel_path}, price_pp will fallback to last value")
+    except Exception as exc:
+        errors.append(f"excel_pp: {exc}")
 
     usd_cny = values.get("usd_cny") or (last.usd_cny if last else None)
     if usd_cny:

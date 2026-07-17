@@ -1,0 +1,65 @@
+Platts Polymerscan May 20, 2026
+Asian Polymer Spot Price Assessments
+CFR FE Asia CFR SE Asia CFR CFR China CFR China FOB China CIF China
+($/mt) ($/mt) Vietnam South Asia Domestic ($/mt) ($/mt) ($/mt)
+($/mt) ($/mt) (Yuan/mt)
+PVC SUSP 929–931 819–821 — 848–850 ^5440–5460 — — —
+^^4800–4820
+LDPE G–P 1404–1406 1594–1596 1430 1643 11255–11295 — — —
+LLDPE (Butene) 1134–1136 1354–1356 1265 1394–1396 8395–8435 — — —
+LLDPE (C6 metallocene) 1214–1216 1504–1506 1395 1644–1646 — — — —
+M–EVA — — — — — 1740.00 — —
+H–EVA — — — — — 1845.00 — —
+HDPE Inj 1174–1176 1364–1366 1290 1379–1381 — — — —
+Bmldg 1174–1176 1369–1371 1285 1394–1396 — — — —
+Film 1219–1221 1374–1376 1305 1394–1396 9755–9795 — — —
+Yarn 1214–1216 1374–1376 1345 — — — — —
+Pipe Natural — — — 1500.00 — — — —
+PP Raffia 1219–1221 1289–1291 1250 1329–1331 9680–9720 — 1230 —
+PP Injection 1219–1221 1289–1291 1250 1329–1331 — — — —
+Copol 1279–1281 1339–1341 1280 1394–1396 — — — —
+IPP Film 1249–1251 1339–1341 1300 1349–1351 — — — —
+BOPP 1219–1221 1309–1311 1270 1344–1346 — — — —
+PS G–P 1539–1541 1549–1551 — — — — — —
+HIPS 1689–1691 1714–1716 — — — — — —
+EPS G–P 1559–1561* — — — — — — —
+EPS F–R 1629–1631* — — — — — — —
+ABS Inj 1829–1831 1859–1861 — — — — — —
+PET bottle grade 1179–1181 * 1284–1286 ** — — — — — —
+Polyester POY150D/48F — — — — 8610.00 — — —
+Polyester DTY150D/48F — — — — 9650.00 — — —
+Polyester FDY150D/96F — — — — 8985.00 — — —
+Polyester PSF 1.4D*38mm — — — — 8090.00 — — —
+POM — — — — — — — 1660
+PBT — — — — — — 1270 —
+Notes: Asian PVC, PS, ABS and C6 mLLDPE, FE Asia refers to China. For PVC, South Asia refers to India. All Asian polymer assessments are basis L/C 0-30 days. ^Denotes ethylene-based production. ^^Denotes
+carbide-based production. EPS F-R refers to fire retardant grade. *Denotes FOB North East Asia (South Korea, China, Japan). **Denotes FOB Southeast Asia (Thailand, Indonesia , Vietnam, Malaysia).
+Euro Contract Assessments (Eur/mt)
+Germany Holland Italy France Spain FD UK FD NWE CP*
+(GBP/mt) ($/mt)
+PVC susp Net 1283-1287 1283-1287 1293-1297 1283-1287 1273-1277 1109-1113 —
+LDPE G-P 3043-3047 3043-3047 3043-3047 3043-3047 3043-3047 2631-2635 3538-3542
+LLDPE C4 (Blown film) 2668-2672 2668-2672 2668-2672 2668-2672 2668-2672 2306-2310 3102-3106
+LLDPE C4 (Cast stretch film) 2668-2672 2668-2672 2668-2672 2668-2672 2668-2672 2306-2310 3102-3106
+LLDPE C6 (Blown film) 2703-2707 — — — — — 3142-3147
+LLDPE C6 (Cast stretch film) 2703-2707 — — — — — 3142-3147
+HDPE Inj 2528-2532 2528-2532 2528-2532 2528-2532 2528-2532 2185-2189 2939-2943
+HDPE Bmldg 2558-2562 2558-2562 2558-2562 2558-2562 2558-2562 2211-2215 2974-2978
+HDPE Film 2578-2582 2578-2582 2578-2582 2578-2582 2578-2582 2229-2233 2997-3001
+HDPE HMW 2-5 2578-2582 2578-2582 2578-2582 2578-2582 2578-2582 2229-2233 2997-3001
+HDPE HMW 5-10 2573-2577 2573-2577 2573-2577 2573-2577 2573-2577 2224-2228 2991-2995
+PP Homo Inj 2398-2402 2398-2402 2388-2392 2398-2402 2388-2392 2073-2077 2788-2792
+PP Copol 2478-2482 2478-2482 2468-2472 2478-2482 2468-2472 2142-2146 2881-2885
+GPPS Net 2268-2272 2268-2272 2268-2272 2268-2272 2268-2272 1961-1965 2637-2641
+HIPS Net 2368-2372 2368-2372 2368-2372 2368-2372 2368-2372 2047-2051 2753-2757
+EPS 2853-2857 2853-2857 2853-2857 2853-2857 2853-2857 2466-2470 3317-3321
+ABS GP/Nat 2408-2412 — 2408-2412 2408-2412 2408-2412 2082-2086 2800-2804
+ABS Ave color 2538-2542 — 2538-2542 2538-2542 2538-2542 2194-2198 2951-2955
+ABS Auto black 2678-2682 — 2678-2682 2678-2682 2678-2682 2315-2319 —
+PET bottle grade Net 1498-1502 — — — — 1328-1332 1741-1746
+PET bottle grade Net — — — — — 1536-1540## —
+APET film grade Net 1488-1492 — — — — — —
+Notes: *FD NWE CONTRACT PRICE denotes FD Germany converted into US dollars. ##PET bottle grade assessments basis FD UK are in Eur/mt. PET assessments refer to regular business at prices negotiated
+between buyers and sellers on a monthly basis.
+© 2026 by S&P Global Inc. All rights reserved. 2
+©2026 S&P Global Inc. Any unauthorized use of this copyrighted material constitutes infringement of our intellectual property and will subject you to possible legal action.

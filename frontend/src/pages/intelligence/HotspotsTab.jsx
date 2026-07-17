@@ -21,7 +21,8 @@ import {
   ExternalLink,
   ChevronDown,
   ChevronUp,
-  Flame
+  Flame,
+  AlertCircle
 } from 'lucide-react';
 import { intelligenceService } from '../../services/api';
 
@@ -29,6 +30,7 @@ const HotspotsTab = ({ language = 'vi' }) => {
   const [hotspots, setHotspots] = useState([]);
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [selectedRegion, setSelectedRegion] = useState('all');
 
   useEffect(() => {
@@ -37,20 +39,31 @@ const HotspotsTab = ({ language = 'vi' }) => {
 
   const loadData = async () => {
     setLoading(true);
+    setError(null);
     try {
       const [hotspotsRes, summaryRes] = await Promise.all([
-        intelligenceService.getHotspots(),
-        intelligenceService.getHotspotsSummary(),
+        intelligenceService.getHotspots().catch(() => []),
+        intelligenceService.getHotspotsSummary().catch(() => null),
       ]);
       
-      setHotspots(hotspotsRes);
-      setSummary(summaryRes);
-    } catch (error) {
-      console.error('Failed to load hotspots:', error);
+      setHotspots(Array.isArray(hotspotsRes) ? hotspotsRes : []);
+      setSummary(summaryRes || getDefaultSummary());
+    } catch (err) {
+      console.error('Failed to load hotspots:', err);
+      setError(err.message || 'Failed to load data');
+      setHotspots([]);
+      setSummary(getDefaultSummary());
     } finally {
       setLoading(false);
     }
   };
+
+  const getDefaultSummary = () => ({
+    totalHotspots: 0,
+    statusBreakdown: { disrupted: 0, elevated: 0, normal: 0 },
+    averageRisk: 0,
+    criticalHotspots: []
+  });
 
   const labels = {
     vi: {
@@ -204,6 +217,38 @@ const HotspotsTab = ({ language = 'vi' }) => {
     );
   }
 
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-2xl font-bold text-gray-900">{t.title}</h2>
+            <p className="text-gray-500 mt-1">{t.subtitle}</p>
+          </div>
+          <button
+            onClick={loadData}
+            className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            <RefreshCw className="w-4 h-4" />
+            {t.refresh}
+          </button>
+        </div>
+        
+        <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-center">
+          <AlertCircle className="w-12 h-12 text-red-400 mx-auto mb-3" />
+          <h3 className="text-lg font-semibold text-red-800 mb-2">Unable to Load Hotspots</h3>
+          <p className="text-sm text-red-600 mb-4">{error}</p>
+          <button
+            onClick={loadData}
+            className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
+          >
+            Try Again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -230,7 +275,7 @@ const HotspotsTab = ({ language = 'vi' }) => {
               <MapPin className="w-5 h-5" />
             </div>
           </div>
-          <div className="text-2xl font-bold text-gray-900">{summary?.totalHotspots || 0}</div>
+          <div className="text-2xl font-bold text-gray-900">{summary?.total_hotspots || 0}</div>
         </div>
 
         <div className="bg-white border border-red-200 rounded-xl p-4">
@@ -241,7 +286,7 @@ const HotspotsTab = ({ language = 'vi' }) => {
             </div>
           </div>
           <div className="text-2xl font-bold text-red-600">
-            {summary?.statusBreakdown?.disrupted || 0}
+            {summary?.status_breakdown?.disrupted || 0}
           </div>
         </div>
 
@@ -253,7 +298,7 @@ const HotspotsTab = ({ language = 'vi' }) => {
             </div>
           </div>
           <div className="text-2xl font-bold text-orange-600">
-            {summary?.statusBreakdown?.elevated || 0}
+            {summary?.status_breakdown?.elevated || 0}
           </div>
         </div>
 
@@ -265,13 +310,13 @@ const HotspotsTab = ({ language = 'vi' }) => {
             </div>
           </div>
           <div className="text-2xl font-bold text-gray-900">
-            {(summary?.averageRisk || 0).toFixed(2)}
+            {(summary?.average_risk || 0).toFixed(2)}
           </div>
         </div>
       </div>
 
       {/* Critical Hotspots Alert */}
-      {summary?.criticalHotspots?.length > 0 && (
+      {(summary?.critical_hotspots || []).length > 0 && (
         <div className="bg-red-50 border border-red-200 rounded-xl p-4">
           <div className="flex items-start gap-3">
             <div className="p-2 bg-red-100 rounded-full">
@@ -282,9 +327,9 @@ const HotspotsTab = ({ language = 'vi' }) => {
                 Critical Hotspots Requiring Attention
               </h3>
               <div className="flex flex-wrap gap-2">
-                {summary.criticalHotspots.map((h, i) => (
+                {(summary?.critical_hotspots || []).map((h, i) => (
                   <span key={i} className="px-3 py-1 bg-red-100 text-red-700 rounded-full text-sm font-medium">
-                    {h.displayName} ({h.disruptionScore}%)
+                    {h.display_name} ({h.disruption_score}%)
                   </span>
                 ))}
               </div>
@@ -378,7 +423,10 @@ const HotspotCard = ({
   getRegionLabel,
 }) => {
   const [expanded, setExpanded] = useState(false);
-  const statusConfig = getStatusConfig(hotspot.status);
+  const statusConfig = getStatusConfig(hotspot?.status);
+  const disruptionScore = hotspot?.disruption_score ?? 0;
+  const riskLevel = hotspot?.risk_level ?? 0;
+  const transitChangePct = hotspot?.transit_change_pct ?? 0;
 
   return (
     <div className={`bg-white border rounded-xl overflow-hidden transition-all ${statusConfig.borderColor}`}>
@@ -390,13 +438,13 @@ const HotspotCard = ({
         <div className="flex items-start gap-4">
           {/* Status Indicator */}
           <div className={`p-3 rounded-lg ${statusConfig.bgColor}`}>
-            {getTypeIcon(hotspot.hotspotType)}
+            {getTypeIcon(hotspot?.hotspot_type)}
           </div>
 
           {/* Main Content */}
           <div className="flex-1 text-left">
             <div className="flex items-center gap-2 mb-1">
-              <h3 className="font-semibold text-gray-900">{hotspot.displayName}</h3>
+              <h3 className="font-semibold text-gray-900">{hotspot?.display_name || 'Unknown'}</h3>
               <span className={`px-2 py-0.5 text-xs font-medium rounded ${statusConfig.bgColor} ${statusConfig.textColor}`}>
                 {statusConfig.label}
               </span>
@@ -405,11 +453,11 @@ const HotspotCard = ({
             <div className="flex items-center gap-3 text-sm text-gray-500">
               <span className="flex items-center gap-1">
                 <Globe className="w-3.5 h-3.5" />
-                {getRegionLabel(hotspot.region)}
+                {getRegionLabel(hotspot?.region)}
               </span>
               <span className="flex items-center gap-1">
-                {getTypeIcon(hotspot.hotspotType)}
-                {hotspot.hotspotType === 'chokepoint' ? t.chokepoint : hotspot.hotspotType}
+                {getTypeIcon(hotspot?.hotspot_type)}
+                {hotspot?.hotspot_type === 'chokepoint' ? t.chokepoint : (hotspot?.hotspot_type || 'N/A')}
               </span>
             </div>
           </div>
@@ -417,8 +465,8 @@ const HotspotCard = ({
           {/* Disruption Score */}
           <div className="text-right">
             <div className="text-xs text-gray-500 mb-1">{t.disruptionScore}</div>
-            <div className={`text-2xl font-bold ${getDisruptionColor(hotspot.disruptionScore)}`}>
-              {hotspot.disruptionScore.toFixed(0)}
+            <div className={`text-2xl font-bold ${getDisruptionColor(disruptionScore)}`}>
+              {disruptionScore.toFixed(0)}
             </div>
           </div>
         </div>
@@ -427,12 +475,12 @@ const HotspotCard = ({
         <div className="mt-4">
           <div className="flex items-center justify-between text-xs text-gray-500 mb-1">
             <span>{t.riskLevel}</span>
-            <span>{(hotspot.riskLevel * 100).toFixed(0)}%</span>
+            <span>{(riskLevel * 100).toFixed(0)}%</span>
           </div>
           <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
             <div 
-              className={`h-full rounded-full transition-all ${getRiskBarColor(hotspot.riskLevel)}`}
-              style={{ width: `${hotspot.riskLevel * 100}%` }}
+              className={`h-full rounded-full transition-all ${getRiskBarColor(riskLevel)}`}
+              style={{ width: `${riskLevel * 100}%` }}
             />
           </div>
         </div>
@@ -442,27 +490,27 @@ const HotspotCard = ({
           <div>
             <div className="text-xs text-gray-500">{t.transitChange}</div>
             <div className={`font-medium flex items-center gap-1 ${
-              hotspot.transitChangePct > 0 ? 'text-green-600' : 
-              hotspot.transitChangePct < 0 ? 'text-red-600' : 'text-gray-600'
+              transitChangePct > 0 ? 'text-green-600' : 
+              transitChangePct < 0 ? 'text-red-600' : 'text-gray-600'
             }`}>
-              {hotspot.transitChangePct > 0 ? (
+              {transitChangePct > 0 ? (
                 <TrendingUp className="w-3.5 h-3.5" />
-              ) : hotspot.transitChangePct < 0 ? (
+              ) : transitChangePct < 0 ? (
                 <TrendingDown className="w-3.5 h-3.5" />
               ) : null}
-              {formatTransitChange(hotspot.transitChangePct)}
+              {formatTransitChange(transitChangePct)}
             </div>
           </div>
           <div>
             <div className="text-xs text-gray-500">{t.priceImpact}</div>
             <div className="font-medium text-gray-900">
-              {formatPriceImpact(hotspot.estimatedPriceImpact)}
+              {formatPriceImpact(hotspot?.estimated_price_impact)}
             </div>
           </div>
           <div>
             <div className="text-xs text-gray-500">{t.activeIncidents}</div>
             <div className="font-medium text-gray-900">
-              {hotspot.activeIncidents}
+              {hotspot?.active_incidents ?? 0}
             </div>
           </div>
         </div>
@@ -481,10 +529,10 @@ const HotspotCard = ({
       {expanded && (
         <div className="border-t border-gray-100 p-4 bg-gray-50">
           {/* Current Headline */}
-          {hotspot.currentHeadline && (
+          {hotspot?.current_headline && (
             <div className="mb-4 p-3 bg-white border border-gray-200 rounded-lg">
               <div className="text-xs text-gray-500 mb-1">{t.currentStatus}</div>
-              <p className="text-sm text-gray-800">{hotspot.currentHeadline}</p>
+              <p className="text-sm text-gray-800">{hotspot.current_headline}</p>
             </div>
           )}
 
@@ -493,26 +541,26 @@ const HotspotCard = ({
             <div>
               <div className="text-xs text-gray-500 mb-1">{t.affectedRoutes}</div>
               <div className="font-medium">
-                {hotspot.affectedCommodities?.join(', ') || '—'}
+                {(hotspot?.affected_commodities || []).join(', ') || '—'}
               </div>
             </div>
             <div>
               <div className="text-xs text-gray-500 mb-1">{t.priceImpact}</div>
               <div className="font-medium">
-                {hotspot.priceImpactPath || '—'}
+                {hotspot?.price_impact_path || '—'}
               </div>
             </div>
           </div>
 
           {/* Last Update */}
           <div className="mt-4 text-xs text-gray-500">
-            {t.lastUpdate}: {new Date(hotspot.lastUpdate).toLocaleString()}
+            {t.lastUpdate}: {hotspot?.last_update ? new Date(hotspot.last_update).toLocaleString() : 'N/A'}
           </div>
 
           {/* Source Link */}
-          {hotspot.sourceUrl && (
+          {hotspot?.source_url && (
             <a
-              href={hotspot.sourceUrl}
+              href={hotspot.source_url}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-3 flex items-center gap-1 text-sm text-blue-600 hover:text-blue-700"

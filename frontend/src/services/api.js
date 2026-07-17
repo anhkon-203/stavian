@@ -488,6 +488,14 @@ class IntelligenceService extends ApiClient {
   async initializeIntelligence() {
     return this.post('/intelligence/initialize');
   }
+
+  async ingestNews() {
+    return this.post('/intelligence/news/ingest');
+  }
+
+  async ingestNewsAsync() {
+    return this.post('/intelligence/news/ingest-async');
+  }
 }
 
 export const intelligenceService = new IntelligenceService();

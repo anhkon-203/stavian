@@ -7,7 +7,6 @@ const HotMarketTab = React.lazy(() => import('./HotMarketTab'));
 const InventoryTab = React.lazy(() => import('./InventoryTab'));
 const FreightTab = React.lazy(() => import('./FreightTab'));
 const ChatTab = React.lazy(() => import('./ChatTab'));
-const DataLakeTab = React.lazy(() => import('./DataLakeTab'));
 const SignalsTab = React.lazy(() => import('./SignalsTab'));
 const HotspotsTab = React.lazy(() => import('./HotspotsTab'));
 const BriefTab = React.lazy(() => import('./BriefTab'));
@@ -20,7 +19,6 @@ export const INTEL_TABS = {
   inventory: InventoryTab,
   freight: FreightTab,
   chat: ChatTab,
-  'data-lake': DataLakeTab,
   signals: SignalsTab,
   hotspots: HotspotsTab,
   brief: BriefTab,

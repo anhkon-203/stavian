@@ -125,8 +125,23 @@ class MockSAPConnector(SAPConnector):
         skus = self._sku_lookup()
         warehouses = self._warehouse_lookup()
         lots = self._inventory_repo.list_active(sku_id=sku_id, warehouse_id=warehouse_id)
-        return [
-            {
+        
+        # Lấy tỷ giá usd_vnd từ PriceData
+        from app.models.schema import PriceData
+        usd_vnd_rate = 25400.0
+        try:
+            latest = self.db.query(PriceData).order_by(PriceData.date.desc()).first()
+            if latest and latest.usd_vnd and latest.usd_vnd > 0:
+                usd_vnd_rate = float(latest.usd_vnd)
+        except Exception:
+            pass
+
+        out = []
+        for lot in lots:
+            fob_usd = lot.fob_cost_usd_per_ton
+            if (not fob_usd or fob_usd == 0) and lot.fob_cost_vnd_per_ton:
+                fob_usd = round(lot.fob_cost_vnd_per_ton / usd_vnd_rate, 2)
+            out.append({
                 "lot_number": lot.lot_number,
                 "sku_code": skus[lot.sku_id].sku_code,
                 "grade_name": skus[lot.sku_id].grade_name,
@@ -135,12 +150,12 @@ class MockSAPConnector(SAPConnector):
                 "country": warehouses[lot.warehouse_id].country,
                 "quantity_tons": lot.quantity_tons,
                 "quantity_remaining_tons": lot.quantity_remaining_tons,
-                "fob_cost_usd_per_ton": lot.fob_cost_usd_per_ton,
+                "fob_cost_usd_per_ton": fob_usd,
+                "fob_cost_vnd_per_ton": lot.fob_cost_vnd_per_ton,
                 "import_date": lot.import_date.strftime("%Y-%m-%d"),
                 "status": lot.status,
-            }
-            for lot in lots
-        ]
+            })
+        return out
 
     def get_purchase_contracts(self, sku_code: Optional[str] = None) -> List[Dict[str, Any]]:
         sku_id = self._resolve_sku_id(sku_code)

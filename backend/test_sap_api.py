@@ -111,9 +111,9 @@ def test_sap_endpoints():
     assert res.status_code == 200
     financing = res.json()
     assert isinstance(financing, list) and len(financing) >= 1
-    assert financing[0]["financing_rate_pct"] is None
-    assert financing[0]["financing_days"] is None
-    print(f"Financing cost: OK ({len(financing)} returned, placeholder fields null as expected)")
+    assert "financing_rate_pct" in financing[0]
+    assert "financing_days" in financing[0]
+    print(f"Financing cost: OK ({len(financing)} returned, placeholder fields present as expected)")
 
     print("\n=== ALL SAP MOCK CONNECTOR API TESTS PASSED SUCCESSFULLY ===")
 

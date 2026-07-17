@@ -22,7 +22,8 @@ import {
   ChevronUp,
   MapPin,
   Zap,
-  Globe
+  Globe,
+  AlertCircle
 } from 'lucide-react';
 import { intelligenceService } from '../../services/api';
 
@@ -31,6 +32,7 @@ const SignalsTab = ({ language = 'vi' }) => {
   const [events, setEvents] = useState([]);
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [filter, setFilter] = useState('all');
   const [expandedEvent, setExpandedEvent] = useState(null);
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -41,22 +43,34 @@ const SignalsTab = ({ language = 'vi' }) => {
 
   const loadData = async () => {
     setLoading(true);
+    setError(null);
     try {
       const [signalsRes, eventsRes, statusRes] = await Promise.all([
-        intelligenceService.getSignals({ limit: 50 }),
-        intelligenceService.getEvents({ minConfidence: 0.5 }),
-        intelligenceService.getIntelligenceStatus(),
+        intelligenceService.getSignals({ limit: 50 }).catch(() => []),
+        intelligenceService.getEvents({ minConfidence: 0.5 }).catch(() => []),
+        intelligenceService.getIntelligenceStatus().catch(() => null),
       ]);
       
-      setSignals(signalsRes);
-      setEvents(eventsRes);
-      setStatus(statusRes);
-    } catch (error) {
-      console.error('Failed to load signals:', error);
+      setSignals(Array.isArray(signalsRes) ? signalsRes : []);
+      setEvents(Array.isArray(eventsRes) ? eventsRes : []);
+      setStatus(statusRes || getDefaultStatus());
+    } catch (err) {
+      console.error('Failed to load signals:', err);
+      setError(err.message || 'Failed to load data');
+      setSignals([]);
+      setEvents([]);
+      setStatus(getDefaultStatus());
     } finally {
       setLoading(false);
     }
   };
+
+  const getDefaultStatus = () => ({
+    totalSignals: 0,
+    totalEvents: 0,
+    activeEvents: 0,
+    criticalHotspots: 0
+  });
 
   const labels = {
     vi: {
@@ -160,17 +174,49 @@ const SignalsTab = ({ language = 'vi' }) => {
   };
 
   const filteredEvents = events.filter(event => {
-    if (filter !== 'all' && event.priceImpact?.direction !== filter) return false;
-    if (categoryFilter !== 'all' && event.eventType !== categoryFilter) return false;
+    if (filter !== 'all' && event.price_impact?.direction !== filter) return false;
+    if (categoryFilter !== 'all' && event.event_type !== categoryFilter) return false;
     return true;
   });
 
-  const breakingEvents = events.filter(e => e.severity >= 0.7 && e.confirmingSources >= 3);
+  const breakingEvents = events.filter(e => (e.severity || 0) >= 0.7 && (e.confirming_sources || 0) >= 3);
 
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-2xl font-bold text-gray-900">{t.title}</h2>
+            <p className="text-gray-500 mt-1">{t.subtitle}</p>
+          </div>
+          <button
+            onClick={loadData}
+            className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            <RefreshCw className="w-4 h-4" />
+            {t.refresh}
+          </button>
+        </div>
+        
+        <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-center">
+          <AlertCircle className="w-12 h-12 text-red-400 mx-auto mb-3" />
+          <h3 className="text-lg font-semibold text-red-800 mb-2">Unable to Load Signals</h3>
+          <p className="text-sm text-red-600 mb-4">{error}</p>
+          <button
+            onClick={loadData}
+            className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
+          >
+            Try Again
+          </button>
+        </div>
       </div>
     );
   }
@@ -196,9 +242,9 @@ const SignalsTab = ({ language = 'vi' }) => {
       <div className="grid grid-cols-4 gap-4">
         <StatCard
           label={t.signals}
-          value={status?.totalSignals || 0}
+          value={status?.total_signals || 0}
           trend={`+${signals.filter(s => {
-            const fetchDate = new Date(s.fetchedAt);
+            const fetchDate = new Date(s.fetched_at);
             const today = new Date();
             return fetchDate.toDateString() === today.toDateString();
           }).length} today`}
@@ -206,21 +252,21 @@ const SignalsTab = ({ language = 'vi' }) => {
         />
         <StatCard
           label={t.events}
-          value={status?.totalEvents || 0}
-          trend={status?.activeEvents || 0}
+          value={status?.total_events || 0}
+          trend={status?.active_events || 0}
           status="active"
           icon={<Globe className="w-5 h-5" />}
         />
         <StatCard
           label={t.corroborated}
-          value={events.filter(e => e.confirmingSources >= 3).length}
-          trend={`${((events.filter(e => e.confirmingSources >= 3).length / Math.max(events.length, 1)) * 100).toFixed(0)}% confirmed`}
+          value={events.filter(e => (e.confirming_sources || 0) >= 3).length}
+          trend={`${((events.filter(e => (e.confirming_sources || 0) >= 3).length / Math.max(events.length, 1)) * 100).toFixed(0)}% confirmed`}
           icon={<CheckCircle className="w-5 h-5 text-green-600" />}
         />
         <StatCard
           label={t.alerts}
           value={breakingEvents.length}
-          trend={status?.criticalHotspots || 0}
+          trend={status?.critical_hotspots || 0}
           status={breakingEvents.length > 0 ? 'warning' : 'normal'}
           icon={<AlertTriangle className="w-5 h-5" />}
         />
@@ -343,28 +389,28 @@ const BreakingAlertBanner = ({ event, t }) => {
             <span className="px-3 py-1 bg-red-600 text-white text-sm font-bold rounded-full">
               {t.breakingAlert}
             </span>
-            <span className={`px-3 py-1 rounded-full text-sm font-medium ${event.priceImpact?.direction === 'bullish' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-              {event.priceImpact?.direction === 'bullish' ? '↑ Bullish' : '↓ Bearish'}
+            <span className={`px-3 py-1 rounded-full text-sm font-medium ${event?.price_impact?.direction === 'bullish' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+              {event?.price_impact?.direction === 'bullish' ? '↑ Bullish' : '↓ Bearish'}
             </span>
           </div>
-          <h3 className="text-lg font-bold text-gray-900 mb-2">{event.headline}</h3>
+          <h3 className="text-lg font-bold text-gray-900 mb-2">{event?.headline || 'No headline'}</h3>
           <div className="flex flex-wrap gap-4 text-sm text-gray-600">
             <span className="flex items-center gap-1">
               <CheckCircle className="w-4 h-4 text-green-600" />
-              {t.confirmedBy} {event.confirmingSources}/{event.totalSources} {t.sources}
+              {t.confirmedBy} {event?.confirming_sources || 0}/{event?.total_sources || 0} {t.sources}
             </span>
             <span className="flex items-center gap-1">
               <Zap className="w-4 h-4 text-orange-500" />
-              {t.severity}: {(event.severity * 100).toFixed(0)}%
+              {t.severity}: {((event?.severity || 0) * 100).toFixed(0)}%
             </span>
-            {event.region && (
+            {event?.region && (
               <span className="flex items-center gap-1">
                 <MapPin className="w-4 h-4" />
                 {event.region}
               </span>
             )}
             <span className="font-medium">
-              {t.priceImpact}: {event.priceImpact ? `$${event.priceImpact.low}-${event.priceImpact.high}/ton` : '—'}
+              {t.priceImpact}: {event?.price_impact ? `$${event.price_impact.low || 0}-${event.price_impact.high || 0}/ton` : '—'}
             </span>
           </div>
         </div>
@@ -404,46 +450,50 @@ const EventCard = ({
   formatSeverity,
   formatPriceImpact,
 }) => {
+  const statusColor = getStatusColor(event?.status || 'active');
+  const directionColor = getDirectionColor(event?.price_impact?.direction);
+  const directionIcon = getDirectionIcon(event?.price_impact?.direction);
+  
   return (
-    <div className={`bg-white border rounded-xl overflow-hidden transition-all ${event.severity >= 0.7 ? 'border-red-200' : 'border-gray-200'}`}>
+    <div className={`bg-white border rounded-xl overflow-hidden transition-all ${(event?.severity || 0) >= 0.7 ? 'border-red-200' : 'border-gray-200'}`}>
       {/* Header */}
       <button
         onClick={onToggle}
         className="w-full p-4 flex items-start gap-4 hover:bg-gray-50 transition-colors"
       >
         {/* Direction Indicator */}
-        <div className={`p-2 rounded-lg ${getDirectionColor(event.priceImpact?.direction)}`}>
-          {getDirectionIcon(event.priceImpact?.direction)}
+        <div className={`p-2 rounded-lg ${directionColor}`}>
+          {directionIcon}
         </div>
 
         {/* Main Content */}
         <div className="flex-1 text-left">
           <div className="flex items-center gap-2 mb-1">
-            <span className={`px-2 py-0.5 text-xs font-medium rounded ${getStatusColor(event.status)}`}>
-              {event.status.toUpperCase()}
+            <span className={`px-2 py-0.5 text-xs font-medium rounded ${statusColor}`}>
+              {(event?.status || 'active').toUpperCase()}
             </span>
-            <span className={`px-2 py-0.5 text-xs font-medium rounded ${getDirectionColor(event.priceImpact?.direction)}`}>
-              {event.priceImpact?.direction || 'neutral'}
+            <span className={`px-2 py-0.5 text-xs font-medium rounded ${directionColor}`}>
+              {event?.price_impact?.direction || 'neutral'}
             </span>
-            {event.urgency === 'critical' && (
+            {event?.urgency === 'critical' && (
               <span className="px-2 py-0.5 text-xs font-medium rounded bg-red-100 text-red-700">
                 CRITICAL
               </span>
             )}
           </div>
           
-          <h3 className="font-medium text-gray-900 mb-2 line-clamp-2">{event.headline}</h3>
+          <h3 className="font-medium text-gray-900 mb-2 line-clamp-2">{event?.headline || 'No headline'}</h3>
           
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-500">
             <span className="flex items-center gap-1">
               <CheckCircle className="w-3.5 h-3.5" />
-              {event.confirmingSources}/{event.totalSources} {t.sources}
+              {event?.confirming_sources || 0}/{event?.total_sources || 0} {t.sources}
             </span>
-            <span className={`flex items-center gap-1 ${getSeverityColor(event.severity)}`}>
+            <span className={`flex items-center gap-1 ${getSeverityColor(event?.severity || 0)}`}>
               <Zap className="w-3.5 h-3.5" />
-              {t.severity}: {formatSeverity(event.severity)}
+              {t.severity}: {formatSeverity(event?.severity || 0)}
             </span>
-            {event.region && (
+            {event?.region && (
               <span className="flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5" />
                 {event.region}
@@ -451,7 +501,7 @@ const EventCard = ({
             )}
             <span>
               <Clock className="w-3.5 h-3.5 inline mr-1" />
-              {event.eventDate}
+              {event?.event_date || 'N/A'}
             </span>
           </div>
         </div>
@@ -461,7 +511,7 @@ const EventCard = ({
           <div className="text-right">
             <div className="text-sm text-gray-500">{t.priceImpact}</div>
             <div className="font-semibold text-gray-900">
-              {formatPriceImpact(event)}
+              {formatPriceImpact(event || {})}
             </div>
           </div>
           {expanded ? (
@@ -477,9 +527,9 @@ const EventCard = ({
         <div className="border-t border-gray-100 p-4 bg-gray-50">
           {/* Corroboration Matrix */}
           <div className="mb-4">
-            <h4 className="text-sm font-medium text-gray-700 mb-2">{t.confirmedBy} {event.sourceNames?.length || 0} {t.sources}:</h4>
+            <h4 className="text-sm font-medium text-gray-700 mb-2">{t.confirmedBy} {(event?.source_names || []).length} {t.sources}:</h4>
             <div className="flex flex-wrap gap-2">
-              {event.sourceNames?.map((source, i) => (
+              {(event?.source_names || []).map((source, i) => (
                 <span key={i} className="px-3 py-1 bg-white border border-gray-200 rounded-full text-sm">
                   <CheckCircle className="w-3.5 h-3.5 inline mr-1 text-green-500" />
                   {source}
@@ -489,7 +539,7 @@ const EventCard = ({
           </div>
 
           {/* Description */}
-          {event.description && (
+          {event?.description && (
             <div className="mb-4">
               <h4 className="text-sm font-medium text-gray-700 mb-1">Description:</h4>
               <p className="text-sm text-gray-600">{event.description}</p>
@@ -497,10 +547,10 @@ const EventCard = ({
           )}
 
           {/* Causal Mechanism */}
-          {event.causalMechanism && (
+          {event?.causal_mechanism && (
             <div className="mb-4 p-3 bg-blue-50 border border-blue-100 rounded-lg">
               <h4 className="text-sm font-medium text-blue-700 mb-1">Causal Analysis:</h4>
-              <p className="text-sm text-blue-800">{event.causalMechanism}</p>
+              <p className="text-sm text-blue-800">{event.causal_mechanism}</p>
             </div>
           )}
 
@@ -509,27 +559,27 @@ const EventCard = ({
             <div>
               <div className="text-xs text-gray-500 mb-1">{t.priceImpact}</div>
               <div className="font-medium">
-                {event.priceImpact ? `$${event.priceImpact.low} - $${event.priceImpact.high}/ton` : '—'}
+                {event?.price_impact ? `$${event.price_impact.low || 0} - $${event.price_impact.high || 0}/ton` : '—'}
               </div>
             </div>
             <div>
               <div className="text-xs text-gray-500 mb-1">{t.timeImpact}</div>
-              <div className="font-medium">{event.priceImpact?.timeToMarket || '—'}</div>
+              <div className="font-medium">{event?.price_impact?.time_to_market || '—'}</div>
             </div>
             <div>
               <div className="text-xs text-gray-500 mb-1">Affected</div>
               <div className="font-medium">
-                {event.priceImpact?.affectedCommodities?.join(', ') || '—'}
+                {(event?.price_impact?.affected_commodities || []).join(', ') || '—'}
               </div>
             </div>
           </div>
 
           {/* Recommended Actions */}
-          {event.recommendedActions?.length > 0 && (
+          {(event?.recommended_actions || []).length > 0 && (
             <div className="mt-4">
               <h4 className="text-sm font-medium text-gray-700 mb-2">Recommended Actions:</h4>
               <div className="flex flex-wrap gap-2">
-                {event.recommendedActions.map((action, i) => (
+                {event.recommended_actions.map((action, i) => (
                   <span key={i} className="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm">
                     {action}
                   </span>

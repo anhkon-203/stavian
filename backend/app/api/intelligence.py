@@ -12,6 +12,9 @@ import os
 import sys
 from datetime import datetime, date, timedelta
 from typing import Optional, List
+import logging
+
+logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, Query, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -29,6 +32,7 @@ from app.core.config import settings
 from app.services.intelligence import (
     SignalFetcher,
     run_signal_ingestion,
+    run_news_ingestion,
     initialize_sources,
     initialize_hotspots,
     CorrelationEngine,
@@ -212,7 +216,7 @@ class IntelligenceStatusSchema(BaseModel):
 
 
 class RunPipelineRequest(BaseModel):
-    action: str  # "ingestion", "correlation", "hotspots", "brief", "all"
+    action: str  # "ingestion", "news", "correlation", "hotspots", "brief", "all"
 
 
 class RunPipelineResponse(BaseModel):
@@ -650,6 +654,9 @@ async def run_pipeline(
     if request.action in ["ingestion", "all"]:
         results["ingestion"] = run_signal_ingestion(db)
     
+    if request.action in ["news", "all"]:
+        results["news"] = await run_news_ingestion(db)
+    
     if request.action in ["correlation", "all"]:
         results["correlation"] = run_correlation_pipeline(db)
     
@@ -679,3 +686,61 @@ async def initialize_intelligence(
         "sources_initialized": sources_count,
         "hotspots_initialized": hotspots_count,
     }
+
+
+@router.post("/news/ingest")
+async def ingest_news(
+    db: Session = Depends(get_db)
+):
+    """
+    Ingest news from web scrapers.
+    
+    Fetches from:
+    - Vietnamese: CafeF, VnExpress, VietnamBiz
+    - International: Reuters, Bloomberg, CNBC
+    """
+    try:
+        logger.info("[API] Starting news ingestion...")
+        result = await run_news_ingestion(db)
+        logger.info(f"[API] News ingestion result: {result}")
+        
+        if "error" in result:
+            logger.error(f"[API] News ingestion error: {result['error']}")
+            raise HTTPException(status_code=500, detail=result["error"])
+        
+        return {
+            "success": True,
+            "fetched": result.get("fetched", 0),
+            "saved": result.get("saved", 0),
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"[NewsIngest] Error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/news/ingest-async")
+async def ingest_news_async():
+    """
+    Ingest news from web scrapers (async version).
+    
+    Fetches from:
+    - Vietnamese: CafeF, VnExpress, VietnamBiz
+    - International: Reuters, Bloomberg, CNBC
+    """
+    try:
+        from app.services.intelligence.signal_fetcher import _fetch_news_async
+        import asyncio
+        
+        # Run async ingestion
+        signals = asyncio.run(_fetch_news_async())
+        
+        return {
+            "success": True,
+            "fetched": len(signals),
+            "message": f"Fetched {len(signals)} news items. Use /news/ingest to save to database.",
+        }
+    except Exception as e:
+        logger.error(f"[NewsIngestAsync] Error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
